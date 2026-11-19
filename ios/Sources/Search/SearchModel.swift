@@ -26,6 +26,11 @@ final class SearchModel {
     /// The query, when the trash was opened from Search's trash line, so Back
     /// from the trash returns to Search rather than past it.
     var trashOverSearch: String?
+
+    /// Every move of the field: the grow, the shrink, and rising and falling
+    /// with the keys. One curve, so going down matches coming up.
+    static let searchMotion = Animation.timingCurve(0.25, 0.9, 0.3, 1, duration: searchGrow)
+    static let searchGrow: TimeInterval = 0.35
 }
 
 /// Where Search's field sits.

@@ -280,7 +280,7 @@ struct OutlineView: View {
             // Not `withAnimation`: a scroll is what takes the keys down, and an
             // animated transaction reaching Search's list cancelled that
             // scroll mid-drag. The field and the buttons on its line animate
-            // themselves (`searchMotion`, by value).
+            // themselves (`SearchModel.searchMotion`, by value).
             .onChange(of: searchFocused) { _, focused in
                 guard searchModel.isOpen, !searchModel.leaving, searchModel.spot != .tucked else { return }
                 searchModel.spot = focused ? .up : .low
@@ -864,16 +864,21 @@ struct OutlineView: View {
             // The frost's blur, on the screen itself rather than a material:
             // a material's radius is fixed and large, and turned this page's
             // lines into an even grey with nothing of the page left in it.
-            .blur(radius: frosted ? Self.frostBlur : 0)
+            .blur(radius: frosted ? SearchLayer.frostBlur : 0)
             // Over the header as well as the page, so Search is one layer on
             // the screen you are on rather than a page under that screen's
             // header.
             .overlay {
                 if let search {
                     slides(
-                        searchLayer(
-                            query: search, scope: scope, trash: trash, top: searchModel.top,
-                            interactive: interactive, shown: frosted),
+                        SearchLayer(
+                            tree: tree, store: store, query: search, from: trash ? nil : scope,
+                            top: searchModel.top, interactive: interactive, shown: frosted,
+                            onOpen: { openFromSearch($0) },
+                            onFind: { openFromSearch($0, arriving: true) },
+                            onOpenTrash: { openTrashFromSearch() },
+                            onTapAway: { searchFocused = false },
+                            onClose: { zoomOut() }),
                         live: interactive, shaded: true, ground: false)
                 }
             }
@@ -896,7 +901,11 @@ struct OutlineView: View {
             // inset was already carrying the plus for the same reason the bar
             // needs, and it draws.
             if let search {
-                searchBar(query: search, interactive: interactive)
+                SearchBar(
+                    model: searchModel, shown: search, interactive: interactive,
+                    focus: $searchFocused,
+                    onClose: { zoomOut() },
+                    onLeft: { closeSearch() })
             } else if renaming(scope, interactive: interactive) {
                 // Drawn by the overlay below instead, under the keys.
                 Color.clear.frame(height: 0)
@@ -963,7 +972,7 @@ struct OutlineView: View {
                             }
                         }
                     }
-                    .animation(searchMotion, value: searchModel.spot)
+                    .animation(SearchModel.searchMotion, value: searchModel.spot)
                     .ignoresSafeArea(.keyboard)
             }
         }
@@ -1309,7 +1318,7 @@ struct OutlineView: View {
         // padding goes negative and the disc dips into the strip. That is
         // the point — clamping held it at 34 from the bottom and 24 from the
         // side, which is the unequal pair this exists to prevent.
-        .padding(.bottom, Space.corner - homeIndicator)
+        .padding(.bottom, Space.corner - Self.homeIndicator)
         .padding(.trailing, Space.corner)
         .accessibilityLabel(home ? "New project" : "Add a task")
     }
@@ -1341,100 +1350,15 @@ struct OutlineView: View {
                 interactive: interactive, action: openSearch)
                 .opacity(searchHidden ? 0 : 1)
         }
-        .padding(.bottom, Space.corner - homeIndicator)
+        .padding(.bottom, Space.corner - Self.homeIndicator)
         .padding(.leading, Space.corner)
-    }
-
-    /// Search's field, beside Home at the bottom.
-    ///
-    /// It opens as exactly Search's circle and grows from there to the
-    /// full width just above the keys; closing runs that backwards. With the
-    /// keyboard down it drops to Home's line and slots in beside
-    /// `searchHome`, which never moves — so the way home is where it always
-    /// is, and the field stays one tap from typing again.
-    @ViewBuilder private func searchBar(query shown: String, interactive: Bool) -> some View {
-        let spot = interactive ? searchModel.spot : .low
-        // Tucked and keyboard down, beside Home where Search's circle is.
-        // Keyboard up: the gutter, clear of the keys.
-        let leading: CGFloat = switch spot {
-            case .tucked, .low: Space.corner + navSize + Self.navGap
-            case .up: Space.gutter
-        }
-        let bottom: CGFloat = switch spot {
-            case .tucked, .low: Space.corner - homeIndicator
-            case .up: Space.row
-        }
-        searchField(query: shown, spot: spot, interactive: interactive)
-            .frame(maxWidth: spot == .tucked ? navSize : .infinity)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, leading)
-            .padding(.trailing, spot == .up ? Space.gutter : Space.corner)
-            .padding(.bottom, bottom)
-            .animation(searchMotion, value: spot)
-            .onAppear {
-                guard interactive else { return }
-                // Going Home from Search: drawn grown over the new page first,
-                // so there is somewhere to shrink from.
-                if searchModel.leaving {
-                    searchModel.leaving = false
-                    closeSearch()
-                    return
-                }
-                // Drawn tucked first, so there is somewhere to grow from.
-                guard searchModel.spot == .tucked else { return }
-                withAnimation(searchMotion) { searchModel.spot = .up }
-            }
-    }
-
-    /// Every move of the field: the grow, the shrink, and rising and falling
-    /// with the keys. One curve, so going down matches coming up.
-    private let searchMotion = Animation.timingCurve(0.25, 0.9, 0.3, 1, duration: Self.searchGrow)
-    private static let searchGrow: TimeInterval = 0.35
-
-    /// How far Search blurs the screen under it, and how much of the
-    /// background it lays over that. Guesses, to be judged on the phone.
-    private static let frostBlur: CGFloat = 10
-    private static let frostTint: Double = 0.45
-
-    /// Frost over the whole screen, header included, and Search's list on it
-    /// from `top` down.
-    ///
-    /// Light enough that the screen you are on still shows through as itself:
-    /// Search is a tool over it, not a place you went. The results sit on
-    /// their own cards, so they read the same whatever is under them. A tap
-    /// on bare frost closes Search; the list takes its own taps.
-    private func searchLayer(
-        query: String, scope: NodeId?, trash: Bool, top: CGFloat, interactive: Bool,
-        shown: Bool
-    ) -> some View {
-        ZStack(alignment: .top) {
-            Rectangle()
-                .fill(Color(.systemBackground).opacity(Self.frostTint))
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { if interactive { zoomOut() } }
-            SearchPage(
-                tree: tree, store: store, query: query, from: trash ? nil : scope,
-                onOpen: { if interactive { openFromSearch($0) } },
-                onFind: { if interactive { openFromSearch($0, arriving: true) } },
-                onOpenTrash: { if interactive { openTrashFromSearch() } },
-                onTapAway: { if interactive { searchFocused = false } },
-                onTapBare: { if interactive { zoomOut() } })
-            // A margin rather than padding: the first row starts under the
-            // header, so at rest you see where you are, but scrolled the
-            // results take the screen up to its edge. Padding left a band of
-            // blurred header over them that said nothing.
-            .contentMargins(.top, top, for: .scrollContent)
-        }
-        .opacity(shown ? 1 : 0)
-        .allowsHitTesting(shown)
     }
 
     /// Home's and Search's circles, the + disc's size. Search's field starts
     /// and ends at this width.
-    private let navSize: CGFloat = 56
+    static let navSize: CGFloat = 56
     /// Between Home's circle and Search's, and between Home and the field.
-    private static let navGap: CGFloat = 10
+    static let navGap: CGFloat = 10
 
     /// Search's Home, where Home's circle always is. Pinned to the page rather
     /// than riding the keyboard like the field: the keys cover it while they
@@ -1443,84 +1367,10 @@ struct OutlineView: View {
     private func searchHome(interactive: Bool) -> some View {
         navCircle("house", label: "Home", lit: false, interactive: interactive, action: goHome)
             .padding(.leading, Space.corner)
-            .padding(.bottom, Space.corner - homeIndicator)
+            .padding(.bottom, Space.corner - Self.homeIndicator)
     }
 
-    /// The field itself: a glass capsule with the one ✕.
-    ///
-    /// The ✕ clears the text, and on an empty field closes Search. It stays
-    /// with the keyboard down and nothing typed, where it is the plain way
-    /// out: Home beside it also closes Search, but goes Home as well.
-    ///
-    /// Tucked, it is drawn as Search's circle: the same glass, the same
-    /// magnifying glass, and no text. The words and the ✕ come in over
-    /// the second half of the grow and go over the first half of the shrink,
-    /// so they never squeeze through the narrow field.
-    @ViewBuilder private func searchField(query shown: String, spot: SearchSpot, interactive: Bool)
-        -> some View
-    {
-        let tucked = spot == .tucked
-        let half = Self.searchGrow / 2
-        let words = Animation.linear(duration: half).delay(tucked ? 0 : half)
-        let height: CGFloat = switch spot {
-            case .tucked, .low: navSize
-            case .up: 48
-        }
-        HStack(spacing: 0) {
-            HStack(spacing: Space.row) {
-                // The circle's glyph when tucked, the field's when grown.
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(tucked ? Color(.label) : Color(.secondaryLabel))
-                    .scaleEffect(tucked ? Self.navGlyph / 17 : 1)
-                // Only the live copy is a field. Two fields on one focus
-                // binding would each claim the keyboard; the copy behind a
-                // swipe just shows what was typed.
-                Group {
-                    if interactive {
-                        TextField("Search", text: $searchModel.query)
-                            .focused($searchFocused)
-                            .submitLabel(.search)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    } else {
-                        Text(shown.isEmpty ? "Search" : shown)
-                            .foregroundStyle(shown.isEmpty ? .secondary : .primary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .animation(words) { $0.opacity(tucked ? 0 : 1) }
-            }
-            // Tucked, the glyph sits centred, as the circle's own does.
-            .padding(.leading, tucked ? (navSize - 20) / 2 : 14)
-            .frame(maxHeight: .infinity)
-            // All of it opens the keyboard, not just the text's width. Not
-            // the ✕, whose clear should leave the keyboard where it was.
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                TapGesture().onEnded { searchFocused = true },
-                including: interactive && !tucked ? .all : .none)
-            Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(.secondary)
-                // No width tucked, or it would push the glyph off centre.
-                .frame(width: tucked ? 0 : 36, height: 44)
-                .contentShape(Rectangle())
-                .highPriorityGesture(
-                    TapGesture().onEnded {
-                        if searchModel.query.isEmpty { zoomOut() } else { searchModel.query = "" }
-                    },
-                    including: interactive && !tucked ? .all : .none)
-                .animation(words) { $0.opacity(tucked ? 0 : 1) }
-                .accessibilityLabel(shown.isEmpty ? "Close search" : "Clear")
-                .accessibilityHidden(tucked)
-        }
-        .padding(.trailing, tucked ? 0 : Space.inner)
-        .frame(height: height)
-        .modifier(FieldSurface())
-    }
-
-    private static let navGlyph: CGFloat = 20
+    static let navGlyph: CGFloat = 20
 
     /// Home's or Search's circle. A high-priority tap rather than a `Button`,
     /// for the capture button's reason: the back swipe's `minimumDistance: 0`
@@ -1532,7 +1382,7 @@ struct OutlineView: View {
         Image(systemName: systemImage)
             .font(.system(size: Self.navGlyph, weight: .medium))
             .foregroundStyle(lit ? Color.accentColor : Color.primary)
-            .frame(width: navSize, height: navSize)
+            .frame(width: Self.navSize, height: Self.navSize)
             .background(Circle().fill(Color(.tertiarySystemFill)).opacity(lit ? 1 : 0))
             .modifier(CaptureButtonSurface())
             .contentShape(Circle())
@@ -1839,7 +1689,7 @@ struct OutlineView: View {
     /// The strip the system reserves at the bottom for the home indicator, or 0
     /// on a phone with a physical button. What the capture button's trailing
     /// padding has to match to sit the same distance from both edges.
-    private var homeIndicator: CGFloat {
+    static var homeIndicator: CGFloat {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }
             .first ?? 0
@@ -2581,7 +2431,7 @@ struct OutlineView: View {
         searchModel.query = ""
         if searchModel.isOpen {
             // Caught mid-shrink: grow back from wherever it got to.
-            withAnimation(searchMotion) { searchModel.spot = .up }
+            withAnimation(SearchModel.searchMotion) { searchModel.spot = .up }
         } else {
             // The field arrives tucked and grows itself, on appearing.
             searchModel.spot = .tucked
@@ -2597,7 +2447,7 @@ struct OutlineView: View {
     private func closeSearch() {
         guard searchModel.isOpen else { return }
         searchFocused = false
-        withAnimation(searchMotion) {
+        withAnimation(SearchModel.searchMotion) {
             searchModel.spot = .tucked
         } completion: {
             // Unless it was opened again while shrinking.
@@ -3465,20 +3315,6 @@ private struct CaptureButtonSurface: ViewModifier {
         } else {
             content
                 .background(Circle().fill(.regularMaterial))
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-        }
-    }
-}
-
-/// Search's field: `CaptureButtonSurface` in a capsule. Tucked, the capsule is
-/// a circle, so it stands in for Search's own.
-private struct FieldSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .capsule)
-        } else {
-            content
-                .background(Capsule().fill(.regularMaterial))
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         }
     }
