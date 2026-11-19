@@ -57,27 +57,10 @@ struct OutlineView: View {
     /// back from the trash returns to the screen it was opened over.
     @State private var inTrash = false
 
-    /// Whether Search is the screen showing. A third axis for the trash's
-    /// reason: `scope` stays the place Search was opened from, which is where
-    /// closing it returns and what Recently visited leaves out.
-    @State private var inSearch = false
-    /// What is typed in Search's field.
-    @State private var query = ""
+    /// Search's state, grouped. See `SearchModel`.
+    @State private var searchModel = SearchModel()
     @FocusState private var searchFocused: Bool
-    /// Where Search's field is. Separate from focus because the grow starts
-    /// before the field can take it, and the shrink runs after it has let go.
-    @State private var searchSpot: SearchSpot = .tucked
-    /// The page's top in the slab, where Search's list starts.
-    @State private var searchTop: CGFloat = 0
     nonisolated private static let slabSpace = "slab"
-    /// Search is closing onto a page that has just replaced the one under it:
-    /// the new page's field shrinks when it appears.
-    @State private var searchLeaving = false
-    /// Where the list under Search was looking, for Back from a result.
-    @State private var searchReturn: ScrollAnchor?
-    /// The query, when the trash was opened from Search's trash line, so Back
-    /// from the trash returns to Search rather than past it.
-    @State private var trashOverSearch: String?
     /// The row a search result opened onto, lit brass for a moment so the
     /// eye lands on it among its siblings.
     @State private var arrival: NodeId?
@@ -299,8 +282,8 @@ struct OutlineView: View {
             // scroll mid-drag. The field and the buttons on its line animate
             // themselves (`searchMotion`, by value).
             .onChange(of: searchFocused) { _, focused in
-                guard inSearch, !searchLeaving, searchSpot != .tucked else { return }
-                searchSpot = focused ? .up : .low
+                guard searchModel.isOpen, !searchModel.leaving, searchModel.spot != .tucked else { return }
+                searchModel.spot = focused ? .up : .low
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -785,7 +768,7 @@ struct OutlineView: View {
     ) -> some View {
             // Search is up and grown, not just tucked into its circle on its way
             // in or out. What the frost follows.
-            let frosted = search != nil && (!interactive || searchSpot != .tucked)
+            let frosted = search != nil && (!interactive || searchModel.spot != .tucked)
             let fade = headerFade(live: interactive)
             VStack(spacing: 0) {
                 // Under Search the header is frosted over with the page: both
@@ -835,7 +818,7 @@ struct OutlineView: View {
                                 backHolding: backHolding,
                                 onSwipingChanged: { if interactive { rowSwiping = $0 } },
                                 screenWidth: slabWidth,
-                                query: trashOverSearch),
+                                query: searchModel.trashOverSearch),
                             live: interactive, shaded: search == nil)
                     } else if scope == nil {
                         slides(
@@ -875,7 +858,7 @@ struct OutlineView: View {
                 // Where Search's list starts: under the header, as the page does.
                 .onGeometryChange(for: CGFloat.self) {
                     $0.frame(in: .named(Self.slabSpace)).minY
-                } action: { searchTop = $0 }
+                } action: { searchModel.top = $0 }
             }
             .coordinateSpace(.named(Self.slabSpace))
             // The frost's blur, on the screen itself rather than a material:
@@ -889,7 +872,7 @@ struct OutlineView: View {
                 if let search {
                     slides(
                         searchLayer(
-                            query: search, scope: scope, trash: trash, top: searchTop,
+                            query: search, scope: scope, trash: trash, top: searchModel.top,
                             interactive: interactive, shown: frosted),
                         live: interactive, shaded: true, ground: false)
                 }
@@ -965,7 +948,7 @@ struct OutlineView: View {
             if search != nil || renaming(scope, interactive: interactive) {
                 Color.clear
                     .overlay(alignment: .bottom) {
-                        if search == nil || (interactive && searchSpot != .low) {
+                        if search == nil || (interactive && searchModel.spot != .low) {
                             HStack(spacing: 0) {
                                 navCircles(
                                     onHome: home(scope, trash: trash), interactive: false,
@@ -980,7 +963,7 @@ struct OutlineView: View {
                             }
                         }
                     }
-                    .animation(searchMotion, value: searchSpot)
+                    .animation(searchMotion, value: searchModel.spot)
                     .ignoresSafeArea(.keyboard)
             }
         }
@@ -1370,7 +1353,7 @@ struct OutlineView: View {
     /// `searchHome`, which never moves — so the way home is where it always
     /// is, and the field stays one tap from typing again.
     @ViewBuilder private func searchBar(query shown: String, interactive: Bool) -> some View {
-        let spot = interactive ? searchSpot : .low
+        let spot = interactive ? searchModel.spot : .low
         // Tucked and keyboard down, beside Home where Search's circle is.
         // Keyboard up: the gutter, clear of the keys.
         let leading: CGFloat = switch spot {
@@ -1392,14 +1375,14 @@ struct OutlineView: View {
                 guard interactive else { return }
                 // Going Home from Search: drawn grown over the new page first,
                 // so there is somewhere to shrink from.
-                if searchLeaving {
-                    searchLeaving = false
+                if searchModel.leaving {
+                    searchModel.leaving = false
                     closeSearch()
                     return
                 }
                 // Drawn tucked first, so there is somewhere to grow from.
-                guard searchSpot == .tucked else { return }
-                withAnimation(searchMotion) { searchSpot = .up }
+                guard searchModel.spot == .tucked else { return }
+                withAnimation(searchMotion) { searchModel.spot = .up }
             }
     }
 
@@ -1495,7 +1478,7 @@ struct OutlineView: View {
                 // swipe just shows what was typed.
                 Group {
                     if interactive {
-                        TextField("Search", text: $query)
+                        TextField("Search", text: $searchModel.query)
                             .focused($searchFocused)
                             .submitLabel(.search)
                             .autocorrectionDisabled()
@@ -1525,7 +1508,7 @@ struct OutlineView: View {
                 .contentShape(Rectangle())
                 .highPriorityGesture(
                     TapGesture().onEnded {
-                        if query.isEmpty { zoomOut() } else { query = "" }
+                        if searchModel.query.isEmpty { zoomOut() } else { searchModel.query = "" }
                     },
                     including: interactive && !tucked ? .all : .none)
                 .animation(words) { $0.opacity(tucked ? 0 : 1) }
@@ -1885,7 +1868,7 @@ struct OutlineView: View {
     /// Whether the edge swipe can take a touch. Not while Search is up: the
     /// swipe would pull the layer sideways while the field wants to shrink
     /// down into its circle. The ✕ and bare frost, over the header too, close it.
-    private var canSwipeBack: Bool { canGoBack && !inSearch }
+    private var canSwipeBack: Bool { canGoBack && !searchModel.isOpen }
 
     /// The rows the outline draws, flattened depth-first with a folded subtree
     /// counting as the single line it shows.
@@ -2564,7 +2547,7 @@ struct OutlineView: View {
     /// the grid it was opened from.
     private func openTrash() {
         endRun(releasingFocus: true)
-        trashOverSearch = nil
+        searchModel.trashOverSearch = nil
         inTrash = true
     }
 
@@ -2574,16 +2557,16 @@ struct OutlineView: View {
         // Home arrives under the frost at once, and Search shrinks back into
         // its circle over it, so the page being left is never seen swapping.
         // From Home itself there is no new page, so it just closes.
-        if inSearch {
+        if searchModel.isOpen {
             guard scope != nil || inTrash else {
                 closeSearch()
                 return
             }
             // The new page's field picks this up on appearing and shrinks.
-            searchLeaving = true
+            searchModel.leaving = true
             searchFocused = false
         }
-        trashOverSearch = nil
+        searchModel.trashOverSearch = nil
         inTrash = false
         guard scope != nil else { return }
         setScope(nil)
@@ -2593,16 +2576,16 @@ struct OutlineView: View {
     private func openSearch() {
         endRun(releasingFocus: true)
         autoScope = false
-        searchReturn = scope == nil || inTrash ? nil : topRowAnchor()
-        trashOverSearch = nil
-        query = ""
-        if inSearch {
+        searchModel.returnAnchor = scope == nil || inTrash ? nil : topRowAnchor()
+        searchModel.trashOverSearch = nil
+        searchModel.query = ""
+        if searchModel.isOpen {
             // Caught mid-shrink: grow back from wherever it got to.
-            withAnimation(searchMotion) { searchSpot = .up }
+            withAnimation(searchMotion) { searchModel.spot = .up }
         } else {
             // The field arrives tucked and grows itself, on appearing.
-            searchSpot = .tucked
-            inSearch = true
+            searchModel.spot = .tucked
+            searchModel.isOpen = true
         }
         // A turn later: the field is built by this change, and focus aimed at
         // a field that does not exist yet is dropped.
@@ -2612,14 +2595,14 @@ struct OutlineView: View {
     /// Back to the screen Search was opened over, which is still there under
     /// it. The field shrinks back into its circle, then Search goes.
     private func closeSearch() {
-        guard inSearch else { return }
+        guard searchModel.isOpen else { return }
         searchFocused = false
         withAnimation(searchMotion) {
-            searchSpot = .tucked
+            searchModel.spot = .tucked
         } completion: {
             // Unless it was opened again while shrinking.
-            guard searchSpot == .tucked, inSearch else { return }
-            inSearch = false
+            guard searchModel.spot == .tucked, searchModel.isOpen else { return }
+            searchModel.isOpen = false
         }
     }
 
@@ -2630,9 +2613,9 @@ struct OutlineView: View {
     /// scrolled to and lit, so it is seen among its siblings. A project has no
     /// parent and opens as itself.
     private func openFromSearch(_ id: NodeId, arriving: Bool = false) {
-        let step = BackStep(scope: scope, at: searchReturn, search: query, trash: inTrash)
+        let step = BackStep(scope: scope, at: searchModel.returnAnchor, search: searchModel.query, trash: inTrash)
         searchFocused = false
-        inSearch = false
+        searchModel.isOpen = false
         inTrash = false
         guard arriving, let parent = TreeOps.byId(tree, id)?.parentId else {
             setScope(id, leaving: step)
@@ -2651,9 +2634,9 @@ struct OutlineView: View {
 
     /// The trash, from Search's "in Trash" line. Back returns to Search.
     private func openTrashFromSearch() {
-        trashOverSearch = query
+        searchModel.trashOverSearch = searchModel.query
         searchFocused = false
-        inSearch = false
+        searchModel.isOpen = false
         inTrash = true
     }
 
@@ -3331,17 +3314,17 @@ struct OutlineView: View {
         // you came to the grid, and back from the trash must not spend it.
         // Search sits over the screen it was opened from, the way the trash
         // does.
-        if inSearch {
+        if searchModel.isOpen {
             closeSearch()
             return
         }
         if inTrash {
             inTrash = false
-            if let search = trashOverSearch {
-                trashOverSearch = nil
-                query = search
-                searchSpot = .low
-                inSearch = true
+            if let search = searchModel.trashOverSearch {
+                searchModel.trashOverSearch = nil
+                searchModel.query = search
+                searchModel.spot = .low
+                searchModel.isOpen = true
             }
             return
         }
@@ -3359,10 +3342,10 @@ struct OutlineView: View {
             // Back to Search as it was left, keyboard down: you came back to
             // look at the list, not to type.
             inTrash = step.trash
-            query = search
-            searchReturn = step.at
-            searchSpot = .low
-            inSearch = true
+            searchModel.query = search
+            searchModel.returnAnchor = step.at
+            searchModel.spot = .low
+            searchModel.isOpen = true
             // The page is under Search now, so put it back where it was.
             restore = step.trash ? nil : step.at
         } else {
@@ -3391,7 +3374,7 @@ struct OutlineView: View {
     /// or leaves the trash.
     private var slabLayers: [SlabLayer] {
         let live = SlabLayer(
-            scope: scope, trash: inTrash, search: inSearch ? query : nil,
+            scope: scope, trash: inTrash, search: searchModel.isOpen ? searchModel.query : nil,
             live: true, restoring: restore, homeBack: backFromHome(backTrail))
         guard backPull > 0 else { return [live] }
         // `inTrash` is read by `slab` itself, so the copy behind a trash pull
@@ -3400,14 +3383,14 @@ struct OutlineView: View {
         // it was opened over, which is still `scope`. Search the same, one
         // layer up: it lands on the trash if that is what it covered.
         let behind: SlabLayer
-        if inSearch {
+        if searchModel.isOpen {
             behind = SlabLayer(
                 scope: scope, trash: inTrash, search: nil, live: false,
-                restoring: inTrash ? nil : searchReturn,
+                restoring: inTrash ? nil : searchModel.returnAnchor,
                 homeBack: backFromHome(backTrail))
         } else if inTrash {
             behind = SlabLayer(
-                scope: scope, trash: false, search: trashOverSearch, live: false,
+                scope: scope, trash: false, search: searchModel.trashOverSearch, live: false,
                 restoring: nil)
         } else {
             // Drawn with the trail it will have once it lands, so Home's Back
@@ -3546,16 +3529,6 @@ struct SlabLayer {
     /// Search is up: Search is a layer over the page, which stays where it was
     /// underneath.
     var key: String { "\(scope ?? "")|\(trash)" }
-}
-
-/// Where Search's field sits.
-enum SearchSpot {
-    /// Exactly Search's circle: where it grows from and shrinks back into.
-    case tucked
-    /// Full width on the keys.
-    case up
-    /// Keyboard down, beside Home on its line.
-    case low
 }
 
 /// One step of the back trail: the scope, and where the list was looking.
