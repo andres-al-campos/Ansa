@@ -273,17 +273,12 @@ struct OutlineView: View {
             // switcher and a passing notification banner, where tearing the
             // socket down and refetching on the way back would be churn for a
             // state the user is usually in for under a second.
-            // The keyboard going down drops the field to Home's line, and
-            // coming back up lifts it. Not while tucked: that is the grow and
-            // the shrink, which move it themselves.
-            //
             // Not `withAnimation`: a scroll is what takes the keys down, and an
             // animated transaction reaching Search's list cancelled that
             // scroll mid-drag. The field and the buttons on its line animate
             // themselves (`SearchModel.searchMotion`, by value).
             .onChange(of: searchFocused) { _, focused in
-                guard searchModel.isOpen, !searchModel.leaving, searchModel.spot != .tucked else { return }
-                searchModel.spot = focused ? .up : .low
+                searchModel.keysMoved(up: focused)
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
@@ -2426,17 +2421,7 @@ struct OutlineView: View {
     private func openSearch() {
         endRun(releasingFocus: true)
         autoScope = false
-        searchModel.returnAnchor = scope == nil || inTrash ? nil : topRowAnchor()
-        searchModel.trashOverSearch = nil
-        searchModel.query = ""
-        if searchModel.isOpen {
-            // Caught mid-shrink: grow back from wherever it got to.
-            withAnimation(SearchModel.searchMotion) { searchModel.spot = .up }
-        } else {
-            // The field arrives tucked and grows itself, on appearing.
-            searchModel.spot = .tucked
-            searchModel.isOpen = true
-        }
+        searchModel.open(returningTo: scope == nil || inTrash ? nil : topRowAnchor())
         // A turn later: the field is built by this change, and focus aimed at
         // a field that does not exist yet is dropped.
         DispatchQueue.main.async { searchFocused = true }
@@ -2447,13 +2432,7 @@ struct OutlineView: View {
     private func closeSearch() {
         guard searchModel.isOpen else { return }
         searchFocused = false
-        withAnimation(SearchModel.searchMotion) {
-            searchModel.spot = .tucked
-        } completion: {
-            // Unless it was opened again while shrinking.
-            guard searchModel.spot == .tucked, searchModel.isOpen else { return }
-            searchModel.isOpen = false
-        }
+        searchModel.shrinkAway()
     }
 
     /// Go to a place picked in Search. Back from there returns to Search with
@@ -2484,9 +2463,8 @@ struct OutlineView: View {
 
     /// The trash, from Search's "in Trash" line. Back returns to Search.
     private func openTrashFromSearch() {
-        searchModel.trashOverSearch = searchModel.query
         searchFocused = false
-        searchModel.isOpen = false
+        searchModel.handOverToTrash()
         inTrash = true
     }
 
@@ -3170,12 +3148,7 @@ struct OutlineView: View {
         }
         if inTrash {
             inTrash = false
-            if let search = searchModel.trashOverSearch {
-                searchModel.trashOverSearch = nil
-                searchModel.query = search
-                searchModel.spot = .low
-                searchModel.isOpen = true
-            }
+            searchModel.comeBackFromTrash()
             return
         }
         // Zooming out changes where a new task would land, so the run and its
@@ -3189,13 +3162,8 @@ struct OutlineView: View {
         let step = popBack()
         scope = step.scope
         if let search = step.search {
-            // Back to Search as it was left, keyboard down: you came back to
-            // look at the list, not to type.
             inTrash = step.trash
-            searchModel.query = search
-            searchModel.returnAnchor = step.at
-            searchModel.spot = .low
-            searchModel.isOpen = true
+            searchModel.comeBack(to: search, returningTo: step.at)
             // The page is under Search now, so put it back where it was.
             restore = step.trash ? nil : step.at
         } else {
