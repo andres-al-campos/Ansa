@@ -867,7 +867,8 @@ struct OutlineView: View {
                 if let search {
                     slides(
                         SearchLayer(
-                            tree: tree, store: store, query: search, from: trash ? nil : scope,
+                            tree: tree, fetchTrash: { try await store.fetchTrash(cursor: $0) },
+                            query: search, from: trash ? nil : scope,
                             top: searchModel.top, interactive: interactive, shown: frosted,
                             onOpen: { openFromSearch($0) },
                             onFind: { openFromSearch($0, arriving: true) },

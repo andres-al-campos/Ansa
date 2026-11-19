@@ -53,7 +53,8 @@ private struct ContentStart: ViewModifier {
 /// slab's bottom inset rather than part of this, so it can ride the keyboard.
 struct SearchPage: View {
     let tree: Tree
-    let store: OutlineStore
+    /// A page of the trash, from a cursor.
+    let fetchTrash: @MainActor (Int?) async throws -> TrashPage
     let query: String
     /// The place Search was opened from. Left off Recently visited, since you
     /// are in it, and its project's matches are listed first.
@@ -235,7 +236,7 @@ struct SearchPage: View {
         var entries: [TrashEntry] = []
         var cursor: Int?
         for _ in 0..<20 {
-            guard let page = try? await store.fetchTrash(cursor: cursor) else { break }
+            guard let page = try? await fetchTrash(cursor) else { break }
             entries += page.entries
             guard let next = page.nextCursor else { break }
             cursor = next

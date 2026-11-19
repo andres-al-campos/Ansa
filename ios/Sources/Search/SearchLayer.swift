@@ -1,4 +1,5 @@
 import AnsaCore
+import AnsaSync
 import SwiftUI
 
 /// Frost over the whole screen, header included, and Search's list on it
@@ -10,7 +11,7 @@ import SwiftUI
 /// on bare frost closes Search; the list takes its own taps.
 struct SearchLayer: View {
     let tree: Tree
-    let store: OutlineStore
+    let fetchTrash: @MainActor (Int?) async throws -> TrashPage
     let query: String
     /// The place Search was opened from, nil over the trash.
     let from: NodeId?
@@ -36,7 +37,7 @@ struct SearchLayer: View {
                 .contentShape(Rectangle())
                 .onTapGesture { if interactive { onClose() } }
             SearchPage(
-                tree: tree, store: store, query: query, from: from,
+                tree: tree, fetchTrash: fetchTrash, query: query, from: from,
                 onOpen: { if interactive { onOpen($0) } },
                 onFind: { if interactive { onFind($0) } },
                 onOpenTrash: { if interactive { onOpenTrash() } },
