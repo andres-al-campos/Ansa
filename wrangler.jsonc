@@ -43,7 +43,7 @@
     // ANSA_MCP_USER, the Clerk user id the MCP token acts as, is in the secret
     // store beside ANSA_MCP_TOKEN_SHA256. It authenticates nobody on its own;
     // it stays out of this file because the repo is public and the id is one
-    // person's account. See "Giving it access to your real tree" in the README.
+    // person's account. See "Giving it access to your real tree" in docs/mcp.md.
   }
 
   // CLERK_SECRET_KEY is a secret, not a var: `wrangler secret put
