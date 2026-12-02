@@ -1,12 +1,12 @@
 # Ansa
 
-[![Release](https://img.shields.io/github/v/release/andres-al-campos/Ansa?color=007ec6)](https://github.com/andres-al-campos/Ansa/releases/latest)
-![macOS, Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-5E5CE6?logo=apple&logoColor=white)
-[![License](https://img.shields.io/github/license/andres-al-campos/Ansa?color=2a8f3a)](LICENSE)
-
 ![Ansa breaking a task down, with the same tree updating live on the iPhone](docs/demo.webp)
 
 A to-do list where every task is a tree. Zoom in to focus on the steps you can do now, then zoom out to see the big picture. Each branch shows the progress of everything under it. It runs on Mac and iPhone, and AI agents can use it too.
+
+[![Release](https://img.shields.io/github/v/release/andres-al-campos/Ansa?color=007ec6)](https://github.com/andres-al-campos/Ansa/releases/latest)
+![macOS, Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-5E5CE6?logo=apple&logoColor=white)
+[![License](https://img.shields.io/github/license/andres-al-campos/Ansa?color=2a8f3a)](LICENSE)
 
 ## Why Ansa
 
