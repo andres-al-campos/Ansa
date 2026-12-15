@@ -10,6 +10,7 @@ import { chromium } from 'playwright'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -320,6 +321,43 @@ await drive('mcp', async (page, project) => {
   } finally {
     await client.close()
   }
+})
+
+// axe-core's WCAG 2.2 A/AA rules on Home and a project, in both themes, and the
+// ⋯ menu from the keyboard: Enter opens it on its first item, the arrows move,
+// Escape closes it back onto the button.
+await drive('a11y', async (page, project) => {
+  const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
+  // Not yet held: the faint text tokens (--ink-faint, --ink-ghost) are under
+  // 4.5:1, and the bullets are under 24px. Both change how Ansa looks, so they
+  // wait on the owner's call rather than being changed here.
+  const pending = ['color-contrast', 'target-size']
+  const audit = async (where) => {
+    await page.evaluate(axe)
+    const found = await page.evaluate(async (skip) => {
+      const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+      return r.violations.filter((v) => !skip.includes(v.id)).map((v) => `${v.id} at ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)
+    }, pending)
+    await expect(!found.length, `axe found WCAG violations on ${where}: ${found.join('; ')}. See https://dequeuniversity.com/rules/axe/ for each rule id.`)
+  }
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await audit(`Home (${scheme})`)
+  }
+  await makeProject(page, project)
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await audit(`a project (${scheme})`)
+  }
+  await page.emulateMedia({ colorScheme: null })
+  const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() || document.activeElement?.getAttribute('aria-label'))
+  await sidebar(page).getByRole('button', { name: 'Project actions' }).first().focus()
+  await page.keyboard.press('Enter')
+  await until(async () => (await focused()) === 'Rename', `Enter on ⋯ left focus on "${await focused()}", not the menu's first item (Rename)`)
+  await page.keyboard.press('ArrowDown')
+  await expect((await focused()) !== 'Rename', 'ArrowDown in the ⋯ menu did not move off Rename')
+  await page.keyboard.press('Escape')
+  await until(async () => (await focused()) === 'Project actions', `Escape left focus on "${await focused()}", not the ⋯ button`)
 })
 
 await browser.close()
