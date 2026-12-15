@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useClerk, useUser } from '@clerk/clerk-react'
+import { useMenuKeys } from './menuKeys'
 
 // The same key AuthGate reads. With no key, AuthGate renders the app outside
 // <ClerkProvider> (the dev-stub path), and `useUser`/`useClerk` throw when
@@ -40,6 +41,9 @@ function AccountCardInner() {
   const { signOut, openUserProfile } = useClerk()
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useMenuKeys(open, menu, trigger, () => setOpen(false))
 
   // Close on a click anywhere outside, and on Escape — the two ways every
   // menu on the platform closes. Only wired while open, so it costs nothing
@@ -78,7 +82,7 @@ function AccountCardInner() {
   return (
     <div className={`account${open ? ' open' : ''}`} ref={wrap}>
       {open && (
-        <div className="account-menu" role="menu">
+        <div className="account-menu" role="menu" ref={menu}>
           <div className="account-who-line">
             {email ? (
               <div className="who-mail">{email}</div>
@@ -109,6 +113,7 @@ function AccountCardInner() {
       )}
       <button
         className="account-row"
+        ref={trigger}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}

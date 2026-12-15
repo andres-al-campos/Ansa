@@ -16,6 +16,7 @@ import { useRipple } from './useRipple'
 import TrashPanel from './TrashPanel'
 import WhoAmIPanel from './WhoAmI'
 import AccountCard from './AccountCard'
+import { useMenuKeys } from './menuKeys'
 import SyncToast from './SyncToast'
 import { applyOp, reorderPinsOps, type Op } from '@shared/ops'
 import {
@@ -515,6 +516,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
     setMenuOpen(null)
     setMenuArmed(false)
   }
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  useMenuKeys(menuOpen !== null, menuRef, menuTriggerRef, closeMenu)
   useEffect(() => {
     if (menuOpen === null) return
     const onDown = (e: MouseEvent) => {
@@ -1269,11 +1273,12 @@ export default function Outliner({ initial }: { initial: Tree }) {
           aria-haspopup="menu"
           aria-expanded={open}
           title="More"
+          ref={open ? menuTriggerRef : undefined}
         >
           <MoreIcon />
         </button>
         {open && (
-          <div className="row-menu" role="menu">
+          <div className="row-menu" role="menu" ref={menuRef}>
             <button
               className="row-menu-item"
               role="menuitem"
