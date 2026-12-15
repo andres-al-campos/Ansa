@@ -584,6 +584,10 @@ export default function Outliner({ initial }: { initial: Tree }) {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
+      // A focused button or link takes Enter as its own press: a keyboard user
+      // tabbing to "Project actions" or Trash means that control, not a new task.
+      const onControl =
+        !!target?.closest?.('button, a[href], summary, select, [role="button"], [role="menuitem"], [role="link"]')
 
       // Enter with nothing focused is a shortcut for a new task in the current
       // scope — the same as clicking "+ add a subtask", but from the keyboard.
@@ -594,6 +598,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
         e.key === 'Enter' &&
         !e.defaultPrevented &&
         !inField &&
+        !onControl &&
         scopeRef.current !== null &&
         !leafOnlyRef.current
       ) {
