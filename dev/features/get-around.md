@@ -1,6 +1,6 @@
 # Get around
 
-Updated 2026-12-14 18:35, at 1.0.1.
+Updated 2026-12-14 19:12, at 1.0.1.
 
 Find your way through the outline: Home, projects, zooming into any task, and
 back out.
@@ -41,6 +41,8 @@ Preconditions: `./build.sh web --no-auth` running.
   in both themes (contrast and target size not yet held), then the sidebar ⋯
   menu from the keyboard: Enter opens it on Rename, ArrowDown moves, Escape
   closes it back onto ⋯.
+- `ios/build.sh drive accessibility`: Xcode's accessibility audit on Home and a project, in a
+  simulator with no window.
 - `ios/build.sh drive get-around` (~60s, simulator): folds and unfolds a branch
   with its bullet, zooms in with a full right swipe and comes back with Back,
   then relaunches and checks the app lands on the project.
@@ -67,3 +69,6 @@ look and feel is checked by thumb on the phone (2026-10-10), not by a drive.
   resume rule.
 - Folding is stored on the node and synced, so folding on the phone folds on
   the web too.
+- Three iOS audit findings wait on a design call, and the accessibility drive passes them by
+  name: the progress figure's `.secondary` over the bar material fails contrast; the Trash row
+  only partly follows Dynamic Type; a long project name is cut off in the title.
