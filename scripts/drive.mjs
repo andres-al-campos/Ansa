@@ -342,11 +342,15 @@ await drive('a11y', async (page, project) => {
   }
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme })
+    await page.waitForTimeout(300)
     await audit(`Home (${scheme})`)
   }
   await makeProject(page, project)
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme })
+    // Colors ease over .12s when the scheme flips; auditing mid-fade measured the
+    // brand halfway between its dark and light shades and failed it.
+    await page.waitForTimeout(300)
     await audit(`a project (${scheme})`)
   }
   await page.emulateMedia({ colorScheme: null })
