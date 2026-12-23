@@ -163,7 +163,7 @@ test("the row's horizontal padding is ROW_PAD", () => {
 test('a depth-0 guide lands on the centre of a depth-0 bullet', () => {
   // The whole point of the constant, stated as the property it has to satisfy
   // rather than as the number it currently happens to be.
-  const bulletCentre = GEOMETRY.ROW_PAD + GEOMETRY.BULLET / 2
+  const bulletCentre = GEOMETRY.ROW_PAD - GEOMETRY.BULLET_OUT + GEOMETRY.BULLET / 2
   expect(GEOMETRY.GUIDE_X0).toBe(bulletCentre)
 })
 

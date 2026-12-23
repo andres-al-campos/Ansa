@@ -328,16 +328,12 @@ await drive('mcp', async (page, project) => {
 // Escape closes it back onto the button.
 await drive('a11y', async (page, project) => {
   const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-  // Not yet held: the bullets (18px) and checkboxes (15px) are under 24px and 1px
-  // too close together to pass on spacing. Fixing it changes how Ansa looks, so
-  // it waits on the owner's call rather than being changed here.
-  const pending = ['target-size']
   const audit = async (where) => {
     await page.evaluate(axe)
-    const found = await page.evaluate(async (skip) => {
+    const found = await page.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
-      return r.violations.filter((v) => !skip.includes(v.id)).map((v) => `${v.id} at ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)
-    }, pending)
+      return r.violations.map((v) => `${v.id} at ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)
+    })
     await expect(!found.length, `axe found WCAG violations on ${where}: ${found.join('; ')}. See https://dequeuniversity.com/rules/axe/ for each rule id.`)
   }
   for (const scheme of ['light', 'dark']) {

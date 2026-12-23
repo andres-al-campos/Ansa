@@ -229,21 +229,18 @@ test('the in-place editor adds no box and no height', () => {
 })
 
 /**
- * The bullet and the checkbox are nudged down from the row's top to sit on the
- * first text line — the row is flex-start, so a wrapped row keeps them beside
- * line one rather than floating to the middle. Both offsets had been tuned by
- * eye and both sat ~2px low; nothing drew an edge to measure them against until
- * the editor's brass box did. They derive from the 21.75px line box, so pin the
- * derivation rather than the taste.
+ * The bullet and the checkbox sit on the first text line — the row is
+ * flex-start, so a wrapped row keeps them beside line one rather than floating
+ * to the middle. Both are drawn at the centre of their click box, so pin that
+ * the box's centre is the line's centre.
  */
 test('the bullet and checkbox centre on the first text line', () => {
   const line = 22 // the row's line box, a whole number so gaps divide evenly
-  const offset = (box: number) => `${(line - box) / 2}px`
-  // (21.75 - 18) / 2 — the bullet's box is 18px.
-  expect(declarations('.bullet', 'margin-top')).toEqual([offset(18)])
-  // (22 - 15) / 2 — a half-pixel, kept rather than rounded: on a 15px square
-  // that is visible.
-  expect(declarations('.check', 'margin-top')).toEqual([offset(15)])
+  for (const selector of ['.bullet', '.check']) {
+    const [top] = declarations(selector, 'margin')[0].split(/\s+/).map(parseFloat)
+    const [height] = declarations(selector, 'height').map(parseFloat)
+    expect(top + height / 2).toBe(line / 2)
+  }
 })
 
 /**

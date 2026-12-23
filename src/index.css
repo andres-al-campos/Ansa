@@ -1053,7 +1053,9 @@ button { font: inherit; color: inherit; }
 .row {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  /* No flex gap: the bullet's and checkbox's margins place them, since their
+   * click boxes are wider than what's drawn. */
+  gap: 0;
   padding: 5px 6px;
   border-radius: 6px;
   position: relative;
@@ -1119,7 +1121,7 @@ button { font: inherit; color: inherit; }
 .row.drop-into .bullet.leaf::before {
   content: '';
   position: absolute;
-  inset: 2px;
+  inset: 5px;
   border-radius: 50%;
   border: 2px solid var(--brass);
 }
@@ -1177,7 +1179,7 @@ button { font: inherit; color: inherit; }
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
   transform: rotate(-1.5deg);
 }
-.drag-ghost .bullet { margin-top: 0; }
+.drag-ghost .bullet { margin-block: -3px; }
 .drag-ghost .ghost-label {
   font-size: 14.5px;
   color: var(--ink);
@@ -1338,17 +1340,21 @@ button { font: inherit; color: inherit; }
   top: 0;
   bottom: 0;
   width: 1px;
+  /* Half its width, as a transform: a half pixel in `left` gets snapped. */
+  transform: translateX(-0.5px);
   background: var(--guide);
   pointer-events: none;
 }
 
-/* The bullet box is the *collapsed disc's* size — the largest of the three
- * states — and the other two are drawn inside it. That keeps one box, one
- * centre and one hit target across all three, so folding a row never nudges the
- * text beside it and the nesting guides stay put under the bullets. */
+/* The bullet's box is its click target, 24px, and every state is drawn centred
+ * inside it: one box, one centre, one target, so folding a row never nudges the
+ * text beside it and the nesting guides stay put under the bullets. The drawn
+ * sizes (dot 6, ring 14, disc 18) were tuned together; change them only as a
+ * set, by one factor. The negative margins keep the box from taking more room
+ * than the 18px disc. */
 .bullet {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   flex: none;
   background: none;
   border: none;
@@ -1359,10 +1365,10 @@ button { font: inherit; color: inherit; }
   /* Sits on the first text line, not on the row's middle: a row can wrap to two
    * lines and the bullet belongs beside the first one, which is why this is a
    * nudge from the top rather than `align-items: center` on the row. From the
-   * 22px line box: (22 - 18) / 2. It used to be 4px, tuned by eye back when
+   * 22px line box: (22 - 24) / 2. It used to be 4px, tuned by eye back when
    * nothing drew an edge to measure it against; the editor's brass box made it
    * visible as sitting low. */
-  margin-top: 2px;
+  margin: -1px -3px -3px;
   /* Hold-to-drag must not scroll the page under the finger on touch. */
   touch-action: none;
 }
@@ -1383,17 +1389,17 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
 /* The dot: 6px, in the centre, in every state, and always the brightest part of
  * the bullet. It is the one part that never changes — and it is the drag
  * handle, so the thing you grab is the thing that is lit, with the surround
- * reading as context around it. 6px inside an 18px box leaves 6px across. */
+ * reading as context around it. 6px inside the 18px disc leaves 6px across. */
 .bullet::after {
   content: '';
   position: absolute;
-  inset: 6px;
+  inset: 9px;
   border-radius: 50%;
   background: var(--mark-dot);
   transition: background 0.12s ease;
 }
 
-/* Expanded: a 14px ring around the dot. Inset 2px off the 18px box, drawn as a
+/* Expanded: a 14px ring around the dot. Inset 2px inside the 18px disc, drawn as a
  * 2px border, so the gap between dot and ring is also 2px — gap and stroke are
  * the same interval, which is what makes the spacing read as chosen rather than
  * arbitrary.
@@ -1404,13 +1410,13 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
 .bullet.parent::before {
   content: '';
   position: absolute;
-  inset: 2px;
+  inset: 5px;
   border-radius: 50%;
   border: 2px solid var(--mark);
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 
-/* Collapsed: the ring fills in and grows to the full 18px box.
+/* Collapsed: the ring fills in and grows to the 18px disc.
  *
  * Size and shape carry the meaning — small hollow ring vs large filled disc —
  * so the surround is one colour in both states. Shape survives a bad screen and
@@ -1424,7 +1430,7 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
  * The bullet only *shows* this state; the gutter triangle changes it. Splitting
  * the two is what Workflowy, Roam and Logseq all do. */
 .bullet.parent.collapsed::before {
-  inset: 0;
+  inset: 3px;
   /* Zero-width rather than `border: none`, and still explicitly coloured. The
    * shorthand would reset border-color to currentcolor — the near-white body
    * ink — and since border-color is transitioned, unfolding would animate the
@@ -1478,41 +1484,51 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
 body.dragging, body.dragging .bullet { cursor: grabbing; }
 
 
+/* 24px to click, 15px drawn (::before), centred. */
 .check {
-  width: 15px;
-  height: 15px;
+  width: 24px;
+  height: 24px;
   flex: none;
-  /* Centred on the same first line as the bullet: (22 - 15) / 2 = 3.5. Was 5px,
-   * which put it ~1.6px below the text. */
-  margin-top: 3.5px;
-  /* --mark, not the text-ink token it used to borrow: the checkbox is one of
-   * the row's structural marks, so it moves with the bullet and the guide. */
-  border: 1.5px solid var(--mark);
-  border-radius: 4px;
+  /* The drawn box sits on the first text line, as the bullet does, with the text
+   * 5px to its right. */
+  margin: -1px 0.5px -4.5px 3.5px;
+  border: none;
   background: none;
   padding: 0;
   cursor: pointer;
   position: relative;
 }
-.check:hover { border-color: var(--bar); }
+.check::before {
+  content: '';
+  position: absolute;
+  inset: 4.5px;
+  /* --mark, not the text-ink token it used to borrow: the checkbox is one of
+   * the row's structural marks, so it moves with the bullet and the guide. */
+  border: 1.5px solid var(--mark);
+  border-radius: 4px;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+.check:hover::before { border-color: var(--bar); }
 /* Checked but the sibling group isn't finished yet: blue, like the bar. */
-.check[aria-checked='true'] { background: var(--bar); border-color: var(--bar); }
+.check[aria-checked='true']::before { background: var(--bar); border-color: var(--bar); }
 /* Whole group done: green. */
-.check.group-done[aria-checked='true'] { background: var(--leaf); border-color: var(--leaf); }
+.check.group-done[aria-checked='true']::before { background: var(--leaf); border-color: var(--leaf); }
 .check[aria-checked='true']::after {
   content: '';
   position: absolute;
-  /* Center the tick, then nudge for the shape's own visual weight. */
   left: 50%;
   top: 50%;
   width: 4px;
   height: 8px;
   border: solid #fff;
   border-width: 0 2px 2px 0;
-  transform: translate(-50%, -60%) rotate(42deg);
+  /* The offsets put the tick's drawn pixels, not its box, at the centre. */
+  transform: translate(calc(-50% - 0.125px), calc(-60% - 0.875px)) rotate(42deg);
 }
-/* Both check colors transition, so a parent-tick fades blue→green with the ripple. */
-.check { transition: background-color 0.25s ease, border-color 0.25s ease; }
+/* Ring the box that's drawn, not the wider click target. */
+.check:focus-visible { outline: none; }
+.check:focus-visible::before { outline: auto; outline-offset: 2px; }
+.bullet:focus-visible { outline-offset: -1px; }
 
 .body { flex: 1; min-width: 0; }
 
@@ -1822,7 +1838,7 @@ body.dragging, body.dragging .bullet { cursor: grabbing; }
   right: 0;
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: 0;
   padding: 5px 6px;
   border-radius: 6px;
 }

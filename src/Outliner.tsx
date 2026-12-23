@@ -54,12 +54,14 @@ import {
 // d*INDENT — directly under that ancestor's bullet.
 const ROW_PAD = 6
 const INDENT = 24
-const ROW_GAP = 7
+const ROW_GAP = 0
 // The bullet's own size, matching .bullet in CSS. Kept here because GUIDE_X0
 // depends on it: the guides are aimed at bullet *centres*, so resizing the
 // bullet without moving them leaves every line sitting beside its bullet
 // instead of under it. Deriving it means that can't be forgotten.
-const BULLET = 18
+const BULLET = 24
+// How far the bullet's click box hangs past its slot (its negative margin).
+const BULLET_OUT = 3
 // The guide's own width, so its centre — not its left edge — can be lined up
 // with the bullet's. Left at `left: GUIDE_X0` a 1px line spans 33→34 and sits
 // half a pixel right of the bullet it belongs to, which is visible at 2x.
@@ -67,10 +69,10 @@ const GUIDE_W = 1
 // The bullet starts the row, so its centre is one padding plus half a bullet
 // from the left edge. There used to be a 15px gutter here holding the fold
 // triangle; folding moved onto the bullet itself and the column went with it.
-const GUIDE_X0 = ROW_PAD + BULLET / 2
+const GUIDE_X0 = ROW_PAD - BULLET_OUT + BULLET / 2
 
 /** The same numbers, exported so a test can check them against index.css. */
-export const GEOMETRY = { ROW_PAD, INDENT, ROW_GAP, BULLET, GUIDE_W, GUIDE_X0 }
+export const GEOMETRY = { ROW_PAD, INDENT, ROW_GAP, BULLET, GUIDE_W, GUIDE_X0, BULLET_OUT }
 
 // Running inside the Electron shell rather than a browser tab. The preload sets
 // this; a plain web page has no `ansaDesktop`, so it reads false. The desktop
@@ -1768,7 +1770,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
                     <span
                       key={d}
                       className="guide"
-                      style={{ left: GUIDE_X0 + d * INDENT - GUIDE_W / 2 }}
+                      style={{ left: GUIDE_X0 + d * INDENT }}
                       aria-hidden
                     />
                   ))}
