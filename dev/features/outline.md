@@ -67,10 +67,11 @@ nothing.
 - 2026-12-23 10:48, 1.0.1. The iOS strip's Indent and Outdent are arrows running into a bar, as
   on a Tab key. The indent symbols differ only by a small triangle, which was
   slow to read. Applies *Friction matches the action*.
-- 2026-12-23 15:24, 1.0.1. On web and Mac the bullet and checkbox click boxes are
+- 2026-12-23 15:59, 1.0.1. On web and Mac the bullet and checkbox click boxes are
   24px while the drawing keeps its size: the dot, ring and disc proportions were
   tuned by hand, so they change only together, by one factor. Dots and the tick
-  sit dead centre. Applies *The design system decides the look*.
+  sit dead centre; drawn sizes stay even, so they centre on whole pixels. The
+  folded disc is 16px: 18 was heavier than the rings beside it. Applies *The design system decides the look*.
 
 ## Gotchas
 

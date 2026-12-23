@@ -1349,9 +1349,9 @@ button { font: inherit; color: inherit; }
 /* The bullet's box is its click target, 24px, and every state is drawn centred
  * inside it: one box, one centre, one target, so folding a row never nudges the
  * text beside it and the nesting guides stay put under the bullets. The drawn
- * sizes (dot 6, ring 14, disc 18) were tuned together; change them only as a
+ * sizes (dot 6, ring 14, disc 16) were tuned together; change them only as a
  * set, by one factor. The negative margins keep the box from taking more room
- * than the 18px disc. */
+ * than the 18px the guides are spaced for. */
 .bullet {
   width: 24px;
   height: 24px;
@@ -1389,7 +1389,7 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
 /* The dot: 6px, in the centre, in every state, and always the brightest part of
  * the bullet. It is the one part that never changes — and it is the drag
  * handle, so the thing you grab is the thing that is lit, with the surround
- * reading as context around it. 6px inside the 18px disc leaves 6px across. */
+ * reading as context around it. 6px inside the 16px disc leaves 5px across. */
 .bullet::after {
   content: '';
   position: absolute;
@@ -1399,14 +1399,12 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
   transition: background 0.12s ease;
 }
 
-/* Expanded: a 14px ring around the dot. Inset 2px inside the 18px disc, drawn as a
+/* Expanded: a 14px ring around the dot. Inset 5px in the 24px box, drawn as a
  * 2px border, so the gap between dot and ring is also 2px — gap and stroke are
  * the same interval, which is what makes the spacing read as chosen rather than
  * arbitrary.
  *
- * 14 against the collapsed 18 is the widest the ring can go and still read as
- * the smaller of the two: the disc can't grow to make more room, because 18 is
- * what puts exactly 6px of colour around a 6px dot. */
+ * 14 against the collapsed 16: the ring stays the smaller of the two. */
 .bullet.parent::before {
   content: '';
   position: absolute;
@@ -1416,7 +1414,7 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 
-/* Collapsed: the ring fills in and grows to the 18px disc.
+/* Collapsed: the ring fills in and grows to the 16px disc.
  *
  * Size and shape carry the meaning — small hollow ring vs large filled disc —
  * so the surround is one colour in both states. Shape survives a bad screen and
@@ -1430,7 +1428,7 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
  * The bullet only *shows* this state; the gutter triangle changes it. Splitting
  * the two is what Workflowy, Roam and Logseq all do. */
 .bullet.parent.collapsed::before {
-  inset: 3px;
+  inset: 4px;
   /* Zero-width rather than `border: none`, and still explicitly coloured. The
    * shorthand would reset border-color to currentcolor — the near-white body
    * ink — and since border-color is transitioned, unfolding would animate the
