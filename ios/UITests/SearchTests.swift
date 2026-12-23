@@ -31,15 +31,15 @@ final class SearchTests: XCTestCase {
 
         let field = app.textFields["Search"]
         try need(field.waitForExistence(timeout: 5),
-            "Tapping Search opened no field. Check openSearch and searchField in OutlineView.swift.")
+            "Tapping Search opened no field. Check openSearch in OutlineView.swift and Search/SearchBar.swift.")
         field.typeText(word)
 
         // The row reads as the task, then the project it is in.
         let result = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", task)).firstMatch
         try need(result.waitForExistence(timeout: 5),
-            "\"\(word)\" didn't list \"\(task)\". Check TreeOps.search in AnsaCore and SearchPage.results in OutlineView.swift.")
+            "\"\(word)\" didn't list \"\(task)\". Check TreeOps.search in AnsaCore and SearchPage.results in Search/SearchPage.swift.")
         try need(result.label.contains(name),
-            "The result's label is \"\(result.label)\", without its project \"\(name)\" beneath. Check SearchPage.trail(of:).")
+            "The result's label is \"\(result.label)\", without its project \"\(name)\" beneath. Check SearchPage.trail(of:) in Search/SearchPage.swift.")
         result.tap()
 
         try need(field.waitForNonExistence(timeout: 5),

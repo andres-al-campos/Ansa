@@ -2,7 +2,7 @@
 #
 # The .xcodeproj is not committed: it is generated from this file, so the
 # project settings live in reviewable YAML rather than in a merge-hostile pbxproj.
-# Sources sit flat in Sources/ rather than nested a directory deeper.
+# Sources sit in Sources/, with a folder for a feature that has moved into its own.
 #
 # AnsaCore is a local SwiftPM package, not a copied folder — the app target
 # depends on it the same way the tests do, so `swift test` and the app build
