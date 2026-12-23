@@ -328,10 +328,9 @@ await drive('mcp', async (page, project) => {
 // Escape closes it back onto the button.
 await drive('a11y', async (page, project) => {
   const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-  // Not yet held: the faint text tokens (--ink-faint, --ink-ghost) are under
-  // 4.5:1, and the bullets are under 24px. Both change how Ansa looks, so they
-  // wait on the owner's call rather than being changed here.
-  const pending = ['color-contrast', 'target-size']
+  // Not yet held: the bullets are under 24px. Growing them changes how Ansa
+  // looks, so it waits on the owner's call rather than being changed here.
+  const pending = ['target-size']
   const audit = async (where) => {
     await page.evaluate(axe)
     const found = await page.evaluate(async (skip) => {
