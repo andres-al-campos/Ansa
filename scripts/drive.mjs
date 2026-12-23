@@ -328,8 +328,9 @@ await drive('mcp', async (page, project) => {
 // Escape closes it back onto the button.
 await drive('a11y', async (page, project) => {
   const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-  // Not yet held: the bullets are under 24px. Growing them changes how Ansa
-  // looks, so it waits on the owner's call rather than being changed here.
+  // Not yet held: the bullets (18px) and checkboxes (15px) are under 24px and 1px
+  // too close together to pass on spacing. Fixing it changes how Ansa looks, so
+  // it waits on the owner's call rather than being changed here.
   const pending = ['target-size']
   const audit = async (where) => {
     await page.evaluate(axe)
