@@ -1783,6 +1783,9 @@ struct OutlineView: View {
         apply(op)
     }
 
+    /// The glyphs on the strip above the keyboard, all one size.
+    private var stripFont: Font { .title3.weight(.semibold) }
+
     /// End the session, filing whatever is in the open field.
     ///
     /// The explicit way out, for a row you have typed something into — the
@@ -1798,7 +1801,7 @@ struct OutlineView: View {
     private func doneButton(interactive: Bool) -> some View {
         Button(action: stopAdding) {
             Image(systemName: "checkmark")
-                .font(.body.weight(.medium))
+                .font(stripFont)
                 .frame(width: Space.island, height: Space.island)
                 .background(.thinMaterial, in: Circle())
                 .contentShape(Circle())
@@ -1825,25 +1828,26 @@ struct OutlineView: View {
     @ViewBuilder
     private func depthButtons(interactive: Bool) -> some View {
         HStack(spacing: 0) {
-            Button(action: indentRow) {
-                Image(systemName: "increase.indent")
-                    .frame(width: Space.tap, height: Space.island)
-                    .contentShape(Rectangle())
-            }
-            .disabled(!interactive || !canIndentRow)
-            .accessibilityLabel("Indent")
-
             Button(action: outdentRow) {
-                Image(systemName: "decrease.indent")
+                Image(systemName: "arrow.left.to.line")
                     .frame(width: Space.tap, height: Space.island)
                     .contentShape(Rectangle())
             }
             .disabled(!interactive || !canOutdentRow)
             .accessibilityLabel("Outdent")
+
+            Button(action: indentRow) {
+                Image(systemName: "arrow.right.to.line")
+                    .frame(width: Space.tap, height: Space.island)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!interactive || !canIndentRow)
+            .accessibilityLabel("Indent")
         }
-        // Indent first, against the usual order: Outdent is used most, so it
-        // takes the side nearer the right thumb.
-        .font(.body.weight(.medium))
+        // Outdent first, reading left to right as the direction each one moves
+        // the row on screen. Tab-key arrows, not the indent symbols, whose
+        // small triangle is slow to tell apart.
+        .font(stripFont)
         // One pill holding both, because they are one control with two
         // directions — and a surface under them, so they read as objects
         // floating over the list rather than glyphs loose on the page.
