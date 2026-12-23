@@ -1,6 +1,6 @@
 # Get around
 
-Updated 2026-12-14 19:12, at 1.0.1.
+Updated 2026-12-23 16:07, at 1.0.1.
 
 Find your way through the outline: Home, projects, zooming into any task, and
 back out.
@@ -38,7 +38,7 @@ Preconditions: `./build.sh web --no-auth` running.
   right edge, checks the breadcrumb names the project, then reloads and checks
   the app opens on the project.
 - `npm run drive -- a11y`: axe-core's WCAG 2.2 AA rules on Home and a project
-  in both themes (contrast and target size not yet held), then the sidebar ⋯
+  in both themes, then the sidebar ⋯
   menu from the keyboard: Enter opens it on Rename, ArrowDown moves, Escape
   closes it back onto ⋯.
 - `ios/build.sh drive accessibility`: Xcode's accessibility audit on Home and a project, in a
