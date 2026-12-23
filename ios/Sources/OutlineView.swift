@@ -1825,14 +1825,6 @@ struct OutlineView: View {
     @ViewBuilder
     private func depthButtons(interactive: Bool) -> some View {
         HStack(spacing: 0) {
-            Button(action: outdentRow) {
-                Image(systemName: "decrease.indent")
-                    .frame(width: Space.tap, height: Space.island)
-                    .contentShape(Rectangle())
-            }
-            .disabled(!interactive || !canOutdentRow)
-            .accessibilityLabel("Outdent")
-
             Button(action: indentRow) {
                 Image(systemName: "increase.indent")
                     .frame(width: Space.tap, height: Space.island)
@@ -1840,9 +1832,17 @@ struct OutlineView: View {
             }
             .disabled(!interactive || !canIndentRow)
             .accessibilityLabel("Indent")
+
+            Button(action: outdentRow) {
+                Image(systemName: "decrease.indent")
+                    .frame(width: Space.tap, height: Space.island)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!interactive || !canOutdentRow)
+            .accessibilityLabel("Outdent")
         }
-        // Outdent first, reading left to right as the direction each one moves
-        // the row on screen.
+        // Indent first, against the usual order: Outdent is used most, so it
+        // takes the side nearer the right thumb.
         .font(.body.weight(.medium))
         // One pill holding both, because they are one control with two
         // directions — and a surface under them, so they read as objects

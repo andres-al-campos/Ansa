@@ -64,6 +64,9 @@ nothing.
   that named the row went away, nothing showed where the task would land. Return
   on a tapped row still adds beside it. Applies *A touch elsewhere ends what you
   were doing*.
+- 2026-12-23 10:30, 1.0.1. The iOS keyboard strip reads Indent then Outdent, against the usual
+  order. Outdent is used most, so it sits nearer the right thumb. Applies
+  *Friction matches the action*.
 
 ## Gotchas
 
