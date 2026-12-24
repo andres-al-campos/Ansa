@@ -71,7 +71,7 @@ nothing.
   24px while the drawing keeps its size: the dot, ring and disc proportions were
   tuned by hand, so they change only together, by one factor. Dots and the tick
   sit dead centre; drawn sizes stay even, so they centre on whole pixels. The
-  folded disc is 16px: 18 was heavier than the rings beside it. Applies *The design system decides the look*.
+  folded disc is 16px: 18 was heavier than the rings beside it. Applies *Set looks in the design system*.
 
 ## Gotchas
 
