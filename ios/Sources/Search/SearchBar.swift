@@ -62,8 +62,9 @@ struct SearchBar: View {
     ///
     /// Tucked, it is drawn as Search's circle: the same glass, the same
     /// magnifying glass, and no text. The words and the ✕ come in over
-    /// the second half of the grow and go over the first half of the shrink,
-    /// so they never squeeze through the narrow field.
+    /// the second half of the grow. On the shrink the words go over its
+    /// first half and the ✕ at once, so neither squeezes through the narrow
+    /// field.
     @ViewBuilder private func field(spot: SearchSpot) -> some View {
         let tucked = spot == .tucked
         let half = SearchModel.searchGrow / 2
@@ -109,6 +110,10 @@ struct SearchBar: View {
                 including: interactive && !tucked ? .all : .none)
             Image(systemName: "xmark.circle.fill")
                 .foregroundStyle(.secondary)
+                // Under the frame, and at once on the shrink: fading it out
+                // left it riding the narrowing field. Scoped, not by value:
+                // by value it showed on the narrow field as it grew.
+                .animation(tucked ? nil : words) { $0.opacity(tucked ? 0 : 1) }
                 // No width tucked, or it would push the glyph off centre.
                 .frame(width: tucked ? 0 : 36, height: 44)
                 .contentShape(Rectangle())
@@ -117,7 +122,6 @@ struct SearchBar: View {
                         if model.query.isEmpty { onClose() } else { model.query = "" }
                     },
                     including: interactive && !tucked ? .all : .none)
-                .animation(words) { $0.opacity(tucked ? 0 : 1) }
                 .accessibilityLabel(shown.isEmpty ? "Close search" : "Clear")
                 .accessibilityHidden(tucked)
         }

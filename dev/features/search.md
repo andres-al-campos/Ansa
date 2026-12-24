@@ -1,6 +1,6 @@
 # Search
 
-Updated 2026-10-30 18:25, at 0.1.0.
+Updated 2026-12-23 18:10, at 1.0.1.
 
 Find a task by its text. iOS only; the web has no search.
 
@@ -35,6 +35,9 @@ Last driven 2026-10-08: ✓, and ✗ against a build whose matching was broken.
   down, and an animated transaction reaching the list cancelled that scroll
   mid-drag: the list snapped back and the scroll bar flashed. Found by
   recording a drag on the simulator with and without the animation.
+- Watch Search close after moving its field: the ✕ once stayed on the
+  shrinking field, with the drive still passing, since it only checks where
+  things end up. Record it several times, one close can look right by luck.
 - The matching rule lives only in the Swift code. Search on the web would need
   it ported to the shared TypeScript model first, or the two will disagree.
 - The simulator tool's screenshot can keep returning the frame from the
