@@ -90,10 +90,10 @@ final class TrashTests: XCTestCase {
         // whether or not Back finished.
         let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Deleted tasks stay here'")).firstMatch
         try need(header.waitForNonExistence(timeout: 5) && trash.isHittable,
-            "A right swipe from the screen's edge over \"\(text)\" didn't go back to Home. Check backHolding and zoomOutSwipe in OutlineView.swift.")
+            "A right swipe from the screen's edge over \"\(text)\" didn't go back to Home. Check TouchOwner.swift, and zoomOutSwipe in OutlineView.swift.")
         let notRestored = try await LocalAPI.trashEntry(holding: task)
         try need(notRestored != nil,
-            "Going back by the edge over \"\(text)\" also restored it. The row has to stand down while backHolding is set; check TrashView's inert.")
+            "Going back by the edge over \"\(text)\" also restored it. The back swipe had the touch, so the row must not; check TouchOwner.swift.")
         trash.tap()
         try need(entry.waitForExistence(timeout: 5), "Reopening Trash lost \"\(text)\". Check TrashView.load in TrashView.swift.")
 

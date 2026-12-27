@@ -1,6 +1,6 @@
 # Trash
 
-Updated 2026-10-29 15:31, at 0.1.0.
+Updated 2026-12-26 20:04, at 1.0.1.
 
 Deleted tasks wait 30 days in the trash, where they can be put back.
 
@@ -52,7 +52,7 @@ younger, and stops waking once the trash is empty.
   `swipeActions`. A UI test's tap on a `swipeActions` button never ran its
   action, and its leading edge raced the back swipe.
 - A right swipe that starts in the screen's left 64pt is Back, on Trash rows
-  as on project rows (`backClaim`).
+  as on project rows (`TouchOwner.rowFreeStrip`).
 - The row swipe is hand-built, so its actions are also offered to VoiceOver
   by name (Delete and Zoom in on a task, Delete and Restore in Trash). No
   check covers this: XCUITest can't run a named action.

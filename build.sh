@@ -647,6 +647,7 @@ check() {
   echo "Checking the lints and tests in tests/ …"
   tests/no-two-axis-scroll.sh
   tests/row-gestures.sh
+  tests/one-touch-owner.sh
   tests/phone-id.sh
   tests/build-failed.sh
   tests/release-dmg.sh

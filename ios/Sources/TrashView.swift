@@ -13,13 +13,6 @@ import SwiftUI
 struct TrashView: View {
     let store: OutlineStore
 
-    /// Whether a back swipe has the touch, from its first point. A row's
-    /// restore travels the same way, so the row stands down while this is set
-    /// — the same exclusion an outline row has.
-    let backHolding: Bool
-    /// The mirror of `backHolding`: told when a row's swipe takes the touch,
-    /// so the back swipe stands down in turn.
-    let onSwipingChanged: (Bool) -> Void
     let screenWidth: CGFloat
 
     /// What Search was asking when its trash line opened this, so the list
@@ -111,7 +104,6 @@ struct TrashView: View {
                                 rowId: entry.id,
                                 vPadding: OutlineRow.rowPadding / 2,
                                 screenWidth: screenWidth,
-                                inert: backHolding,
                                 // Springs home: the alert asks first, and a
                                 // cancel has to find the row where it was.
                                 left: RowSwipeAction(
@@ -121,8 +113,7 @@ struct TrashView: View {
                                 right: RowSwipeAction(
                                     name: "Restore", glyph: "arrow.up.bin",
                                     tint: .accentColor, leaves: true,
-                                    run: { Task { await restore(entry) } }),
-                                onSwipingChanged: onSwipingChanged
+                                    run: { Task { await restore(entry) } })
                             ) { _ in
                                 TrashRow(entry: entry, query: query)
                                     .frame(maxWidth: .infinity, alignment: .leading)

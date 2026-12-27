@@ -15,8 +15,8 @@
 #
 #   - Lists are held still during a back swipe, a row's swipe and a reorder
 #     drag by one .scrollDisabled on the page in OutlineView.swift. Home's list
-#     once lacked its own copy and scrolled while the page slid away. A screen
-#     that needs to stop scrolling for another reason adds its condition there.
+#     once lacked its own copy and scrolled while the page slid away. A gesture
+#     that needs the list still gets a case in TouchOwner.swift.
 #
 # Source text, because nothing else can see it: XCUITest's injected touches
 # skip the List's scroll arbitration, so the UI tests pass with the wrong
@@ -39,10 +39,10 @@ if ! grep -qE '\.highPriorityGesture\( *bulletGesture *\)' "$file"; then
 fi
 
 holds=$(grep -rn '\.scrollDisabled(' ios/Sources | grep -v '^[^:]*:[0-9]*: *//')
-if [ "$(printf '%s\n' "$holds" | grep -c .)" -ne 1 ] || ! printf '%s' "$holds" | grep -q "^$file:.*backPull > 0"; then
-  problems+=("Lists must be held still by exactly one .scrollDisabled, on the page in $file, and it must include backPull > 0. Found:
+if [ "$(printf '%s\n' "$holds" | grep -c .)" -ne 1 ] || ! printf '%s' "$holds" | grep -q "^$file:.*touch\.holdsList"; then
+  problems+=("Lists must be held still by exactly one .scrollDisabled, on the page in $file, and it must read touch.holdsList. Found:
 $(printf '%s\n' "${holds:-        none}" | sed 's/^/          /')
-        Fold any other into the page's condition; a per-list copy is one a new screen forgets.")
+        Delete any other; a gesture that needs the list still gets a case in TouchOwner.swift, whose holdsList covers every screen.")
 fi
 if [ ${#problems[@]} -eq 0 ]; then
   echo "  ok    row-gestures (iOS)"

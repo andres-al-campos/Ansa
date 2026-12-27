@@ -30,9 +30,9 @@ struct RowSwipeView<Content: View>: View {
     let rowId: NodeId
     let vPadding: CGFloat
     let screenWidth: CGFloat
-    /// True while some *other* interaction owns this touch. The swipe stands
-    /// down rather than competing with a carry or a back swipe.
-    let inert: Bool
+    /// True while this row can't swipe at all, as during a rename. Which gesture
+    /// has the touch is `TouchModel`'s to say, not this.
+    var inert = false
     /// Finger travelling left, and right. An outline row deletes and zooms; a
     /// Trash row deletes for good and restores. A Home row only goes left:
     /// Home is the top, so there is nothing for a right swipe to go into.
@@ -41,12 +41,12 @@ struct RowSwipeView<Content: View>: View {
     /// What covers the band behind the content while a swipe is open. A Home
     /// row sits on a card, not on the page.
     var groundColor: Color = Color(.systemBackground)
-    let onSwipingChanged: (Bool) -> Void
     /// The content, told whether a tap arriving now is a swipe's tail. A Button
     /// in a List keeps its tap through a sibling DragGesture, so without this
     /// every cancelled swipe opened the editor.
     @ViewBuilder let content: (_ justSwiped: Bool) -> Content
 
+    @Environment(TouchModel.self) private var touch
     /// Owns `offset` and the clock that returns it to zero. A class because a
     /// display link's tick has to reach state that outlives one body
     /// evaluation; as `@State` it fired once and stopped.
@@ -55,11 +55,6 @@ struct RowSwipeView<Content: View>: View {
     @State private var width: CGFloat = 0
     /// The live direction of the finger, nil before the gesture commits to one.
     @State private var direction: Direction?
-    /// The axis this touch latched onto, decided once it clears the threshold.
-    /// A `.vertical` latch stands the swipe down so the list scrolls; the latch
-    /// holds until the finger lifts, so a drifting scroll can't become a swipe
-    /// (nor a swipe start scrolling) partway through.
-    @State private var axis: RowSwipe.Axis?
     /// Latched, unlike `direction`: this outlives the release so the layers
     /// under the row stay alive while it travels home.
     @State private var settling: Direction?
@@ -86,10 +81,7 @@ struct RowSwipeView<Content: View>: View {
             .simultaneousGesture(gesture)
             .modifier(NamedAction(action: left))
             .modifier(NamedAction(action: right))
-            .onDisappear {
-                motion.stopReturn()
-                if direction != nil { onSwipingChanged(false) }
-            }
+            .onDisappear { motion.stopReturn() }
             .onAppear { rest() }
             // `onAppear` is not enough. A row you zoom into leaves the list and
             // comes back with the same id when you navigate back, so SwiftUI
@@ -157,17 +149,9 @@ struct RowSwipeView<Content: View>: View {
     // MARK: - Gesture
 
     private var gesture: some Gesture {
-        DragGesture(minimumDistance: 20, coordinateSpace: .local)
-            .onChanged { g in
-                guard !inert else { return }
-                // Decide the axis once and latch it. A scroll that drifts
-                // sideways must not turn into a swipe, so once this touch is
-                // vertical the swipe stands down for the rest of the gesture
-                // and the list keeps scrolling.
-                if axis == nil {
-                    axis = RowSwipe.axis(dx: g.translation.width, dy: g.translation.height)
-                }
-                guard axis == .horizontal else { return }
+        touch.rowDrag(
+            inert: inert,
+            moved: { g in
                 // The finger writes `offset` from here on.
                 motion.stopReturn()
                 let d = g.translation.width
@@ -182,7 +166,6 @@ struct RowSwipeView<Content: View>: View {
                 // a direction means the flag is already set, from a value the
                 // content closure has seen, by the time any tap arrives.
                 if direction != nil { endedAt = Date() }
-                onSwipingChanged(direction != nil)
                 if direction != nil { armHaptic.prepare() }
                 guard action != nil else { return }
                 motion.offset = RowSwipe.offset(for: d, screenWidth: screenWidth)
@@ -191,13 +174,11 @@ struct RowSwipeView<Content: View>: View {
                     armHaptic.impactOccurred(intensity: nowArmed ? 1 : 0.6)
                     wasArmed = nowArmed
                 }
-            }
-            .onEnded { g in
+            },
+            ended: { g in
                 defer {
-                    onSwipingChanged(false)
                     if direction != nil { endedAt = Date() }
                     direction = nil
-                    axis = nil
                     wasArmed = false
                 }
                 guard !inert, let action else { springBack(); return }
@@ -223,7 +204,7 @@ struct RowSwipeView<Content: View>: View {
                     settling = nil
                 }
                 action.run()
-            }
+            })
     }
 
     // MARK: - The return
@@ -234,7 +215,6 @@ struct RowSwipeView<Content: View>: View {
         motion.stopReturn()
         motion.offset = 0
         direction = nil
-        axis = nil
         settling = nil
         wasArmed = false
     }
