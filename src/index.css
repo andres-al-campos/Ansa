@@ -1102,7 +1102,7 @@ body.dragging .row:hover { background: none; }
 /* What's being moved stays where it was, greyed, so you can see where it came
  * from and drop it back there. In a lit group the grey takes a hint of its gold,
  * as a solid colour that covers the wash. */
-.row.lifted > :not(.drop-wash, .guide, .zoom) { opacity: 0.55; }
+.row.lifted > :not(.drop-wash, .guide, .zoom) { opacity: 0.5; }
 body.dragging .row .zoom { opacity: 0; }
 .row.lifted::before {
   content: '';
@@ -1155,9 +1155,12 @@ body.dragging .row .zoom { opacity: 0; }
 .row.drop-before::after { top: -3px; }
 .row.drop-after::after { bottom: -3px; }
 
-/* The card carried under the pointer: the grabbed item alone, lifted off. */
+/* The card carried under the pointer: the grabbed item alone, lifted off. Its
+ * bullet stays under the pointer that grabbed it: 20px is the bullet's centre
+ * from the card's left edge (1 border, 10 padding, -3 margin, half of 24). */
 .drag-ghost {
   position: fixed;
+  transform: translate(-20px, -50%);
   z-index: 100;
   pointer-events: none;
   display: flex;

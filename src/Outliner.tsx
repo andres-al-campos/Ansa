@@ -480,10 +480,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
   const [dragId, setDragId] = useState<NodeId | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
   // Pointer position, so the drag "card" can follow it. null when not dragging.
-  // Where the ghost card sits, and the indent of the row it was lifted from.
-  // Depth travels with the position so the card can never paint a frame at the
-  // previous drag's indent — the two are only ever set together.
-  const [ghostAt, setGhostAt] = useState<{ x: number; y: number; depth: number } | null>(null)
+  const [ghostAt, setGhostAt] = useState<{ x: number; y: number } | null>(null)
   // The long-press timer, and where the finger first went down, so a small
   // move cancels the press (a tap-to-zoom) but a held press starts a drag.
   const press = useRef<{ id: NodeId; x: number; y: number; timer: number } | null>(null)
@@ -726,8 +723,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
     const onMove = (e: PointerEvent) => {
       e.preventDefault()
       setDrop(hitTest(e.clientX, e.clientY))
-      // Keep the depth from when the row was picked up; only the position moves.
-      setGhostAt((g) => (g ? { ...g, x: e.clientX, y: e.clientY } : g))
+      setGhostAt((g) => g && { x: e.clientX, y: e.clientY })
     }
     const onUp = () => finishDrag()
     // A cancel is the system taking the pointer away mid-drag — a second finger
@@ -774,7 +770,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
       justDragged.current = true // suppress the zoom-click that ends this press
       setDragId(id)
       setDrop(null)
-      setGhostAt({ x, y, depth: rowsRef.current.find((r) => r.id === id)?.depth ?? 0 })
+      setGhostAt({ x, y })
     }
 
     const timer = window.setTimeout(() => {
@@ -1957,12 +1953,10 @@ export default function Outliner({ initial }: { initial: Tree }) {
       {dragNode && ghostAt && (
         <div
           className="drag-ghost"
-          // Carry the indent the row had when it was picked up, so the card sits
-          // where the row sat instead of flush against the pointer.
           style={
             {
-              left: ghostAt.x + 12 + ghostAt.depth * INDENT,
-              top: ghostAt.y + 8,
+              left: ghostAt.x,
+              top: ghostAt.y,
             } as React.CSSProperties
           }
           aria-hidden
