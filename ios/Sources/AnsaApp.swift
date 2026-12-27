@@ -9,6 +9,7 @@ struct AnsaApp: App {
 
     init() {
         EmptyBackspace.install()
+        ReturnKey.install()
 
         // Configure before anything reads Clerk.shared — reading it first is a
         // hard crash inside ClerkKit, not a nil.

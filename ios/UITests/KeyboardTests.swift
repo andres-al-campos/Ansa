@@ -127,4 +127,69 @@ final class KeyboardTests: XCTestCase {
         try need(covered.isEmpty, "The row being typed was covered after: \(covered.joined(separator: "; ")).")
         print("✓ the keyboard stayed up through every edit until Done")
     }
+
+    /// Return twice ends the session, and leaves no empty task behind.
+    func testReturnTwiceLeavesNoEmptyTask() async throws {
+        let name = "drive keys " + String(UUID().uuidString.prefix(6)).lowercased()
+        let project = try await LocalAPI.makeProject(name, tasks: ["One", "Two"])
+        self.project = project
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home"].tap()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        try need(card.waitForExistence(timeout: 10), "Home doesn't show \"\(name)\". Check that the app reached the local Worker.")
+        card.tap()
+        let keyboard = app.keyboards.firstMatch
+        let boxes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'checkbox'"))
+        var wrong: [String] = []
+
+        /// Ends a session some way, then looks for an empty task on screen and
+        /// on the Worker.
+        func ending(_ how: String, _ act: () async throws -> Void) async throws {
+            try await act()
+            try await Task.sleep(for: .milliseconds(1500))
+            let kids = try await LocalAPI.children(of: project)
+            print("EMPTY? \(how): keyboard \(keyboard.exists ? "UP" : "down"), \(boxes.count) rows drawn, Worker has \(kids)")
+            if keyboard.exists || boxes.count != kids.count || kids.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                wrong.append(how)
+            }
+            if keyboard.exists { app.buttons.matching(NSPredicate(format: "label == 'Done' AND NOT identifier BEGINSWITH 'checkbox'")).firstMatch.tap() }
+        }
+        func doubleTapReturn() {
+            let next = keyboard.buttons["next"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            next.doubleTap()
+        }
+        let plus = app.descendants(matching: .any)["Add a task"].firstMatch
+
+        try await ending("tapped row, Return, a word, Return, a word, double-tap Return") {
+            app.buttons["Two"].tap(); _ = keyboard.waitForExistence(timeout: 5)
+            app.press("next", "g", "o", "next", "u", "p"); doubleTapReturn()
+        }
+        let names = try await LocalAPI.children(of: project)
+        try need(names.count == 4 && names.allSatisfy { $0.first?.isUppercase == true },
+                 "Typed two tasks with Return between them and got \(names). Each should be one task starting with a capital: see ReturnPress in OutlineView.swift.")
+        try await ending("tapped row, Return, wait, Return") {
+            app.buttons["Two"].tap(); _ = keyboard.waitForExistence(timeout: 5)
+            app.press("next"); try await Task.sleep(for: .milliseconds(800)); app.press("next")
+        }
+        try await ending("tapped row, double-tap Return") {
+            app.buttons["Two"].tap(); _ = keyboard.waitForExistence(timeout: 5); doubleTapReturn()
+        }
+        try await ending("plus, Return") {
+            plus.tap(); _ = keyboard.waitForExistence(timeout: 5); app.press("next")
+        }
+        try await ending("plus, a word, double-tap Return") {
+            plus.tap(); _ = keyboard.waitForExistence(timeout: 5); app.press("a", "b"); doubleTapReturn()
+        }
+        try await ending("plus, a word, Return, wait, Return") {
+            plus.tap(); _ = keyboard.waitForExistence(timeout: 5); app.press("c", "d", "next")
+            try await Task.sleep(for: .milliseconds(800)); app.press("next")
+        }
+        try await ending("plus, a word, Return, wait, double-tap Return") {
+            plus.tap(); _ = keyboard.waitForExistence(timeout: 5); app.press("e", "f", "next")
+            try await Task.sleep(for: .milliseconds(800)); doubleTapReturn()
+        }
+        try need(wrong.isEmpty, "Left an empty task, or the keyboard up, after: \(wrong.joined(separator: "; ")).")
+        print("✓ Return twice ended the session each way and left no empty task")
+    }
 }

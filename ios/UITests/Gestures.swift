@@ -20,9 +20,13 @@ extension XCUIApplication {
     func press(_ keys: String...) {
         for k in keys {
             // A letter's key is named by the case it would type.
-            let key = [keyboards.keys[k], keyboards.keys[k.uppercased()], keyboards.buttons[k]]
+            let key = [keyboards.keys[k], keyboards.keys[k.uppercased()], keyboards.keys[k.lowercased()], keyboards.buttons[k]]
                 .first { $0.exists }
-            key?.tap()
+            guard let key else {
+                XCTFail("No \"\(k)\" key on screen. Check that the keyboard is up and shows letters.")
+                continue
+            }
+            key.tap()
         }
     }
 }

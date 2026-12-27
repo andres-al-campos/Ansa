@@ -122,34 +122,22 @@ struct OutlineView: View {
     /// being torn down and the one being built, and Return-for-new-sibling
     /// lost it every time. Naming the id makes the target unambiguous.
     @FocusState private var focusedRow: NodeId?
-    /// What waits for the next row to have the keyboard. See `leaveOpenRow`.
-    @State private var whenTyping: [() -> Void] = []
 
     /// The focus value of `keyboardHolder`, a field that is never a row.
     private static let keyboardHolderId: NodeId = "\u{0}keyboard-holder"
     @State private var keyboardHolderText = ""
-    /// Whether the holder capitalizes, copied from the field it takes over.
-    @State private var keyboardHolderCaps = false
-    /// The empty row waiting below the one being typed in, during a run.
+    /// The new row being typed into, when it is not in the tree yet.
     ///
-    /// Return has to land on a field that already exists — building one and
-    /// focusing it leaves a moment with nothing focused, and iOS takes the
-    /// keyboard down for exactly that moment. Keeping a row one step ahead
-    /// means the handover is a focus move between two live fields.
-    ///
-    /// The rows a run keeps mounted that are *not* in the tree: the one being
-    /// typed into and the one waiting below it for Return to land on. Both are
-    /// local to this view — no `addChild` is applied until a row is committed
+    /// Local to this view — no `addChild` is applied until a row is committed
     /// with text, so a blank never enters the synced tree and never shows on
-    /// another device. `rows(of:)` splices these in; everything that maps a row
-    /// id back to a tree node skips an id that `byId` cannot find.
+    /// another device. `rows(of:)` splices it in; everything that maps a row id
+    /// back to a tree node skips an id that `byId` cannot find.
     ///
-    /// Ordered current-first, waiting-second. Empty outside a run.
+    /// One at most. Empty when no new row is open.
     @State private var sentinels: [Node] = []
 
     /// Where each sentinel sits in the flattened list: the row id it follows and
-    /// the depth to draw it at. The predecessor is a real tree row or the other
-    /// sentinel, so the pair renders as two consecutive rows below the anchor.
+    /// the depth to draw it at.
     @State private var sentinelPlace: [NodeId: (after: NodeId?, depth: Int)] = [:]
 
     /// The real tree row each sentinel files under when it is committed, kept
@@ -176,13 +164,6 @@ struct OutlineView: View {
         sentinels.contains { $0.id == id }
     }
 
-    /// A sentinel that is not the one being typed into: the waiting row kept a
-    /// step ahead of the cursor. It has to be in the list so Return can hand
-    /// focus to a built field, but it must show nothing — so the row is
-    /// collapsed to zero height and made deaf. See `addRow`.
-    private func isWaitingSentinel(_ id: NodeId) -> Bool {
-        isSentinel(id) && id != activeSentinel
-    }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
@@ -258,10 +239,18 @@ struct OutlineView: View {
             // animated transaction reaching Search's list cancelled that
             // scroll mid-drag. The field and the buttons on its line animate
             // themselves (`SearchModel.searchMotion`, by value).
-            // Rows are text views; `keyboardHolder` is a text field and says
-            // nothing here.
-            .onReceive(NotificationCenter.default.publisher(
-                for: UITextView.textDidBeginEditingNotification)) { _ in nowTyping() }
+            // Here and not on the row, whose closures are only as fresh as its
+            // last redraw: a second Return can come before that.
+            .onReceive(NotificationCenter.default.publisher(for: ReturnPress.pressed)) { note in
+                guard edit.isEditing, let press = note.object as? ReturnPress else { return }
+                press.taken = true
+                // What is in the field, since `edit.text` can be a moment behind.
+                edit.text = TreeOps.clampText(press.view.text)
+                submitAdding()
+                // The same field types the next row, so it empties now rather
+                // than at the next redraw.
+                if edit.isEditing { press.view.text = edit.text }
+            }
             .onChange(of: searchFocused) { _, focused in
                 searchModel.keysMoved(up: focused)
             }
@@ -269,7 +258,7 @@ struct OutlineView: View {
                 switch phase {
                 case .active: store.resume()
                 case .background:
-                    // End any open session before suspending. The waiting rows
+                    // End any open session before suspending. Its new rows
                     // are local sentinels that never touch the tree, so nothing
                     // blank would sync — but a typed row should commit rather
                     // than be lost when the app leaves the foreground.
@@ -1029,7 +1018,7 @@ struct OutlineView: View {
     ) -> some View {
         ScrollViewReader { proxy in
         List {
-            ForEach(rows(of: scope), id: \.node.id) { row in
+            ForEach(rows(of: scope).map { DrawnRow(id: interactive ? viewId($0.node.id) : $0.node.id, node: $0.node, depth: $0.depth) }) { row in
                 OutlineRow(
                     node: row.node,
                     depth: row.depth,
@@ -1084,10 +1073,7 @@ struct OutlineView: View {
                     // approach and was wrong: it needed the inset height as a
                     // measured constant, right only on the device it was
                     // measured on.
-                    // Zero for the waiting sentinel: the padding is the cell's
-                    // own height, so leaving it in keeps a gap where the hidden
-                    // row sits even with its content zeroed.
-                    .padding(.vertical, isWaitingSentinel(row.node.id) ? 0 : OutlineRow.rowPadding / 2)
+                    .padding(.vertical, OutlineRow.rowPadding / 2)
                     .background {
                         RoundedRectangle(cornerRadius: 10)
                             .fill(FoundPalette.mark)
@@ -1095,13 +1081,6 @@ struct OutlineView: View {
                             .opacity(interactive && arrival == row.node.id ? 1 : 0)
                     }
                     .listRowInsets(EdgeInsets())
-                    // The waiting sentinel is present only so Return has a built
-                    // field to land on. It shows nothing and takes no space: the
-                    // field still exists and can hold focus, but the row is
-                    // collapsed to nothing and deaf to touches.
-                    .frame(height: isWaitingSentinel(row.node.id) ? 0 : nil)
-                    .opacity(isWaitingSentinel(row.node.id) ? 0 : 1)
-                    .allowsHitTesting(!isWaitingSentinel(row.node.id))
                     .clipped()
                     // Measured *after* the padding, so the frame is the whole
                     // cell rather than just its content. Measuring before it
@@ -1502,11 +1481,6 @@ struct OutlineView: View {
             }
         }
         sentinelPlace[id] = (after, parentDepth + 1)
-        // The waiting row rides behind at the same depth, so the next Return
-        // lands where this one now is.
-        if let waiting = sentinels.dropFirst().first?.id {
-            sentinelPlace[waiting] = (id, parentDepth + 1)
-        }
     }
 
     /// Make the new row the last child of the sibling above it.
@@ -1850,7 +1824,7 @@ struct OutlineView: View {
         // asking in the same pass measures the tree we are replacing.
         DispatchQueue.main.async {
             withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo(id, anchor: UnitPoint(x: 0, y: anchor))
+                proxy.scrollTo(viewId(id), anchor: UnitPoint(x: 0, y: anchor))
             }
         }
     }
@@ -1948,12 +1922,13 @@ struct OutlineView: View {
         // project rather than beside it. `setScope` clears the run, which is
         // why this comes second.
         addRow()
-        // `addRow` parks focus in the holder and hands it on a turn later, but
-        // that handover gives up unless it reads the holder back, and across
-        // a screen change focus still reads as the name field for a turn or
-        // two. Without this the keyboard stays up with the typing going into
-        // the holder.
-        if let first = edit.editing { DispatchQueue.main.async { claimFocus(first, triesLeft: 10) } }
+        // The one hand-over between two fields left: Home's name field goes
+        // with Home, so focus waits in `keyboardHolder` until the new screen's
+        // row is built, and is asked for until it reads back.
+        if let first = edit.editing {
+            focusedRow = Self.keyboardHolderId
+            DispatchQueue.main.async { claimFocus(first, triesLeft: 10) }
+        }
     }
 
     /// Leave the run. The open row is a sentinel: if it has text it becomes a
@@ -2014,16 +1989,6 @@ struct OutlineView: View {
 
     /// Drop every mounted sentinel. Nothing to un-apply — they were never in the
     /// tree — so this is just clearing local state.
-    /// Drop these sentinels only, leaving any minted since.
-    private func dropSentinels(_ ids: [NodeId]) {
-        sentinels.removeAll { ids.contains($0.id) }
-        for id in ids {
-            sentinelPlace[id] = nil
-            sentinelAnchor[id] = nil
-            sentinelSlot[id] = nil
-        }
-    }
-
     private func clearSentinels() {
         sentinels.removeAll()
         sentinelPlace.removeAll()
@@ -2035,18 +2000,8 @@ struct OutlineView: View {
     ///
     /// Placement follows `slot(below:)`: inside the anchor when it is a parent,
     /// beside it when it is a leaf, or the bottom of the project when no row has
-    /// been touched.
-    /// Open the first row of a run: a sentinel where the anchor says, and the
-    /// waiting sentinel below it, then focus the first. No tree op — the row is
-    /// a local view row until it is committed with text.
-    ///
-    /// Two rows, not one. The waiting sentinel is what Return hands focus to,
-    /// and it has to be *already in the list* for the handover: iOS drops the
-    /// keyboard the instant no field holds it, so if the next row is built in
-    /// the same step that focus moves, the keyboard slides down and back up.
-    /// Focusing a cell that already exists moves the field without that gap.
-    /// The waiting row is hidden — see the `isWaitingSentinel` modifiers on the
-    /// row — so only the one being typed into shows.
+    /// been touched. No tree op — the row is local until it is committed with
+    /// text.
     private func addRow() {
         // A rename may still be open — the plus button reaches here from
         // `startAdding` without focus ever changing, so no blur arrives and
@@ -2058,87 +2013,44 @@ struct OutlineView: View {
         // clear the run this call is part of. Callers reach here with a sentinel
         // open only if `capture`'s adding check is bypassed, and this keeps that
         // from quietly ending the run.
-        let leavingEmpty = edit.text.isEmpty
         if let id = edit.editing, !isSentinel(id) { commitEdit(releasingFocus: false, openingNext: true) }
         let anchor = edit.captureParent.flatMap { TreeOps.byId(tree, $0) }
-        // The visual predecessor the first sentinel follows, and the depth to
+        // The visual predecessor the new row follows, and the depth to
         // draw it at. A parent takes its new row as a first child one level in;
         // a leaf takes a sibling at its own depth. Mirrors `slot(below:)`, which
         // is what the eventual `addChild` will use.
         let (after, depth) = sentinelSlot(below: anchor)
-        // Both sentinels file under the tapped row; `slot(below:)` turns that
-        // into a first-child or sibling placement when the text is committed.
+        // It files under the tapped row; `slot(below:)` turns that into a
+        // first-child or sibling placement when the text is committed.
         let first = mintSentinel(after: after, depth: depth, anchor: anchor?.id)
-        // The waiting row, directly below the first at the same depth, hidden.
-        _ = mintSentinel(after: first.id, depth: depth, anchor: anchor?.id)
         // Focus before anything else. Focusing an id whose row is built in the
         // same render is safe: `focusedRow` is a plain value the field binds to
         // via `.focused(equals:)`, and `rows(of:)` already emits the sentinel.
         edit.begin(id: first.id, text: "")
-        // A field is up (a Return on a tapped row, or the plus mid-edit): the
-        // new row is built in this same update, so focus waits in the holder.
-        if focusedRow != nil {
-            holdKeyboard(until: first.id, leavingEmpty: leavingEmpty)
-        } else {
-            focusedRow = first.id
-        }
+        focusedRow = first.id
         scrollInto(first.id)
     }
 
-    /// An invisible field that holds the keyboard while the rows rebuild.
-    ///
-    /// iOS takes the keyboard down the moment the focused field leaves the
-    /// window, and brings it back with the full slide when the next one takes
-    /// focus. Moving focus between two rows is safe only when the target row
-    /// already exists. A row created in the same update as the focus move, or a
-    /// new row whose field is torn down as it is filed, leaves a frame where
-    /// nothing is focused. This field is mounted for the whole session and
-    /// never moves, so focus can wait here until the target's field is built.
-    /// Measured on the phone: without it the keyboard hid and slid back on the
-    /// first Return from a tapped row and on tapping away from a new row.
+    /// An invisible field that holds the keyboard while one screen replaces
+    /// another: iOS takes it down the moment the focused field leaves the
+    /// window, and a new project's first row isn't built yet when Home's name
+    /// field goes. Within a screen nothing needs it; see `openRowId`.
     private var keyboardHolder: some View {
         TextField("", text: $keyboardHolderText)
             .focused($focusedRow, equals: Self.keyboardHolderId)
             // Same return key as the rows, so the keyboard does not redraw it
             // for the one turn it is here.
             .submitLabel(.next)
-            // Copied from the field being left, so the keys do not flip
-            // between caps and lower case for the turn focus sits here.
-            .textInputAutocapitalization(keyboardHolderCaps ? .sentences : .never)
+            .textInputAutocapitalization(.sentences)
             .frame(width: 1, height: 1)
             .opacity(0.01)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
-    /// Park focus on `keyboardHolder`, then hand it to `id` a turn later, once
-    /// the update that builds `id`'s field has landed.
-    private func holdKeyboard(
-        until id: NodeId, leavingEmpty: Bool
-    ) {
-        keyboardHolderCaps = leavingEmpty
-        focusedRow = Self.keyboardHolderId
-        DispatchQueue.main.async { handOff(to: id, triesLeft: 10) }
-    }
-
-    /// Move focus from the holder to `id`, retrying until it sticks. One turn
-    /// is not always enough: if `id`'s field is not built yet the write lands
-    /// on nothing and focus stays in the holder, where typing goes nowhere
-    /// visible. Seen on the phone after Return on a tapped row.
-    private func handOff(to id: NodeId, triesLeft: Int) {
-        // Something else claimed focus in the meantime; leave it.
-        guard focusedRow == Self.keyboardHolderId else { return }
-        focusedRow = id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
-            if focusedRow == Self.keyboardHolderId, triesLeft > 0 {
-                handOff(to: id, triesLeft: triesLeft - 1)
-            }
-        }
-    }
-
-    /// Move focus to `id` and keep at it until it reads back. Unlike `handOff`
-    /// it does not first check where focus is — for a caller that knows focus
-    /// is somewhere in flight and only cares where it ends up.
+    /// Move focus to `id` and keep at it until it reads back. One
+    /// turn is not always enough: a write to a field not built yet lands on
+    /// nothing.
     private func claimFocus(_ id: NodeId, triesLeft: Int) {
         guard focusedRow != id, triesLeft > 0 else { return }
         focusedRow = id
@@ -2196,6 +2108,20 @@ struct OutlineView: View {
         return (anchor.parentId, i + 1)
     }
 
+    /// The open row's identity in the list, whichever task it is.
+    ///
+    /// The same for every task, so the text field typing into one row is the
+    /// very one that types into the next, and the keyboard never changes hands.
+    /// With a field per row there was a quarter second after Return when no
+    /// field had the keyboard: keys pressed in it were lost, the second of a
+    /// double Return among them, and any slip in the handover dropped it.
+    private static let openRowId: NodeId = "\u{0}open-row"
+
+    /// What the list calls a row. Anything that scrolls to one asks this.
+    private func viewId(_ id: NodeId) -> NodeId {
+        id == edit.editing ? Self.openRowId : id
+    }
+
     /// Bring a row clear of the keyboard.
     ///
     /// A turn late, since the row has to exist in the list before it can be
@@ -2209,7 +2135,7 @@ struct OutlineView: View {
     private func scrollInto(_ id: NodeId) {
         DispatchQueue.main.async {
             withAnimation(.easeOut(duration: 0.2)) {
-                scroller?.scrollTo(id, anchor: .center)
+                scroller?.scrollTo(viewId(id), anchor: .center)
             }
         }
     }
@@ -2220,9 +2146,6 @@ struct OutlineView: View {
     /// down, and a real task whose text was cleared goes to the trash, as Enter
     /// on an empty row does on the web.
     ///
-    /// The `sentinels.count > 1` fallback below is what makes Return work on a
-    /// *tapped* row: `beginEdit` mounts no sentinels, so there is no waiting
-    /// row to hop to and this commits and opens one the ordinary way.
     private func submitAdding() {
         guard !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             guard let id = edit.editing, !isSentinel(id) else { return stopAdding() }
@@ -2234,38 +2157,19 @@ struct OutlineView: View {
             delete(id)
             return
         }
-        // The active sentinel becomes a real task, keeping its id. The waiting
-        // sentinel — already mounted, already on screen (though hidden) —
-        // becomes the one the cursor moves to, so focus hops to a field that
-        // already exists and the keyboard never crosses a frame where nothing
-        // is focused. That is the whole reason a row is kept one ahead of the
-        // cursor; it is just no longer a real tree node.
-        guard let created = commitSentinel(), sentinels.count > 1 else {
-            // No waiting sentinel (the run was not opened through `startAdding`).
-            // Fall back to committing and opening a fresh row.
+        guard let created = commitSentinel() else {
+            // A task already in the tree: save it and open a new row below.
             commitEdit(releasingFocus: false, openingNext: true)
-            clearSentinels()
             addRow()
             return
         }
-        // The committed row is now the anchor, so the next task slots below it.
-        edit.captureParent = created
-        // Drop the just-committed sentinel; the waiting one is now first.
-        sentinels.removeFirst()
-        let next = sentinels[0]
-        // Re-place the (previously hidden) waiting row below the committed row,
-        // hand focus to it, then mint the new waiting row below that. Focus
-        // first, mint second: reversing them puts a list rebuild between the
-        // commit and the focus move, which is the keyboard gap again.
+        clearSentinels()
+        // The next task is a sibling of the row just committed.
         let depth = rows.first { $0.node.id == created }?.depth ?? 0
-        // The next task is a sibling of the row just committed, so both the
-        // promoted waiting row and the new one behind it file under `created`.
-        sentinelPlace[next.id] = (created, depth)
-        sentinelAnchor[next.id] = .some(created)
+        let next = mintSentinel(after: created, depth: depth, anchor: created)
         edit.begin(id: next.id, text: "")
         focusedRow = next.id
         scrollInto(next.id)
-        mintSentinel(after: next.id, depth: depth, anchor: created)
     }
 
     /// Backspace on an empty row. Matches
@@ -2296,28 +2200,15 @@ struct OutlineView: View {
     /// Move the cursor to `next`, then do what takes the open row off screen.
     ///
     /// In that order because the keyboard stays up from the first tap on a row
-    /// until you finish, and iOS takes it down the moment the field it is typing into
-    /// goes. Anything that removes or hides the open row comes through here;
-    /// ios/UITests/KeyboardTests.swift walks through them.
-    private func leaveOpenRow(for next: Node, then go: @escaping () -> Void) {
+    /// until you finish, and iOS takes it down the moment the field it is typing
+    /// into goes. Anything that removes or hides the open row comes through
+    /// here; ios/UITests/KeyboardTests.swift walks through them.
+    private func leaveOpenRow(for next: Node, then go: () -> Void) {
         if let id = edit.editing, !edit.text.isEmpty,
            let op = TreeOps.commitEdit(tree, id, edit.text) { apply(op) }
-        // Straight to the next row, as a tap on it would go: both rows are on
-        // screen, so there is no gap for `keyboardHolder` to cover. The old row
-        // goes when iOS says the next one has the keyboard, not after a guessed
-        // wait: under load a guess lets the row go first, and the keys blink.
         edit.begin(next)
-        whenTyping.append(go)
         focusedRow = next.id
-        // Never left undone, even if that word never comes.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { nowTyping() }
-    }
-
-    /// A row's field has the keyboard, so what was waiting on that can go.
-    private func nowTyping() {
-        let waiting = whenTyping
-        whenTyping = []
-        for go in waiting { go() }
+        go()
     }
 
     /// The open row's field lost the keyboard and nobody ended the edit, so it
@@ -2408,9 +2299,8 @@ struct OutlineView: View {
 
     /// Go to the trash.
     ///
-    /// A run in progress is committed first, the same as any other move: the
-    /// waiting row is a real empty node, and leaving it behind would be a blank
-    /// task. `scope` is untouched — the trash draws over it, and back restores
+    /// A run in progress is committed first, the same as any other move, so
+    /// the text typed so far is kept. `scope` is untouched — the trash draws over it, and back restores
     /// the grid it was opened from.
     private func openTrash() {
         endRun(releasingFocus: true)
@@ -2527,7 +2417,7 @@ struct OutlineView: View {
     private var rowsLeft: CGFloat { drag.rowsLeft }
 
     private func beginDrag(_ id: NodeId) {
-        // A sentinel is a waiting row, not a tree node — dragging one would let
+        // A sentinel is not a tree node — dragging one would let
         // `endDrag` emit a move op against an id the tree does not have.
         guard !isSentinel(id), touch.claimCarry() else { return }
         drag.begin(id)
@@ -2572,6 +2462,7 @@ struct OutlineView: View {
         drag.startScrolling(
             proxy,
             order: { rows.map(\.node.id) },
+            viewId: viewId,
             onScroll: { dragMoved(drag.point) })
     }
 
@@ -2883,8 +2774,6 @@ struct OutlineView: View {
         // rename. See `ReorderDrag.justEnded` for why the Button fires at all.
         guard !drag.justEnded else { return }
         let wasEditing = edit.isEditing
-        // Filing a new row rebuilds its field, so its focus cannot pass straight
-        // to the tapped row. See `keyboardHolder`.
         let leavingNewRow = edit.editing.map(isSentinel) ?? false
         let leavingEmpty = edit.text.isEmpty
         // Save the row being left before `begin` takes its place. The old
@@ -2895,28 +2784,16 @@ struct OutlineView: View {
         // Except an empty new row, which has nothing to save and is only
         // dropped, once the cursor has left it.
         if leavingNewRow, leavingEmpty {
-            let left = sentinels.map(\.id)
-            leaveOpenRow(for: node) { dropSentinels(left) }
+            leaveOpenRow(for: node, then: clearSentinels)
             return
         }
         if wasEditing, edit.editing != node.id {
             commitEdit(releasingFocus: false)
         }
         edit.begin(node)
-        // Still a turn late, and it has to be: `editing` is what builds the
-        // field, so focusing in the same pass targets one that does not exist.
-        //
-        // The keyboard survives the gap anyway, because the *old* field is
-        // still focused across it — the blur no longer clears `focusedRow`,
-        // so focus passes from one row to the next without ever being nil.
-        // Focus is set in the same runloop turn when a field is already up.
-        // The deferral exists because `editing` is what builds the field, but
-        // SwiftUI has already applied `edit.begin` by the time this runs inside
-        // a transaction — and going through `async` there is precisely the gap
-        // where no field is focused and iOS takes the keyboard down.
-        if wasEditing, leavingNewRow {
-            holdKeyboard(until: node.id, leavingEmpty: leavingEmpty)
-        } else if wasEditing {
+        // Mid-edit the open row's field carries over to this task, so focus moves
+        // now. From rest there is no field until `editing` builds one, a turn on.
+        if wasEditing {
             focusedRow = node.id
         } else {
             DispatchQueue.main.async { focusedRow = node.id }
@@ -3876,11 +3753,11 @@ struct OutlineRow: View {
                 if editing {
                     TextField("", text: $editText, axis: .vertical)
                         .textFieldStyle(.plain)
-                        // Caps only on an empty row. Focusing a row that has
-                        // text flashed the keys to caps for a frame (the shift
-                        // is judged before the cursor reaches the end), so a
-                        // row with text never asks for a capital.
-                        .textInputAutocapitalization(editText.isEmpty ? .sentences : .never)
+                        // The same for every row, since one field types them
+                        // all and the keyboard doesn't reread this while it is
+                        // up. It capitalizes only at the start of a sentence, so
+                        // a row with text opens on lowercase keys.
+                        .textInputAutocapitalization(.sentences)
                         .focused($focusedRow, equals: node.id)
                         // Return commits this row and opens another, so the key
                         // says the one true thing about it. Not `.done`, which
@@ -4854,4 +4731,11 @@ private struct RowFramesKey: PreferenceKey {
     static func reduce(value: inout [NodeId: CGRect], nextValue: () -> [NodeId: CGRect]) {
         value.merge(nextValue()) { _, new in new }
     }
+}
+
+/// A row as the list draws it: its identity there, and what it shows.
+private struct DrawnRow: Identifiable {
+    let id: NodeId
+    let node: Node
+    let depth: Int
 }

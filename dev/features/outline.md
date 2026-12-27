@@ -1,6 +1,6 @@
 # Outline a project
 
-Updated 2026-12-26 23:41, at 1.0.1.
+Updated 2026-12-27 00:33, at 1.0.1.
 
 Write a project's tasks and break them down until the leaves are small enough
 to do. Projects are the top-level rows; everything else nests under them.
@@ -51,7 +51,12 @@ Preconditions: `./build.sh web --no-auth` running.
   beside it. ✗ against a build that kept the edited row as the plus's anchor.
 - `ios/build.sh drive keyboard` (~60s, simulator): 20 edits in one session,
   counting every time the keyboard starts to leave, blinks included. ✗ against
-  a build that closed the keyboard whenever the open row went.
+  a build that closed the keyboard whenever the open row went. A second case ends
+  a session with Return seven ways, double taps included, and checks that the
+  keyboard is down and no empty task is left, on screen or on the Worker. ✗
+  against a build with a field per row: a quick second Return was lost, which
+  left an empty row open.
+
 
 Last driven 2026-10-06 by the script; by hand 2026-10-04, which also showed the
 first gotcha below. iOS 2026-10-09: ✓, and ✗ against a build whose Indent did
@@ -59,10 +64,6 @@ nothing.
 
 ## Calls
 
-- 2026-10-25 22:08, 0.1.0. Keys typed within about 100ms of Return on iOS are lost or land in the row
-  just left (see Gotchas). Accepted: only a test robot types that fast, and a
-  bug only a robot hits isn't worth the rework unless it breaks the app or
-  something you can see. The drives type around it instead. Applies none.
 - 2026-10-25 22:08, 0.1.0. Pasting several lines into a row joins them into one row. Kept: there's no
   telling where a paste should break into rows, and one row is easy to split
   by hand. Applies none.
@@ -93,13 +94,13 @@ nothing.
 - Undo is web only and covers your own edits. An edit from another device or a
   Claude replaces the tree without a checkpoint, so ⌘Z doesn't undo it. iOS has
   no undo.
-- A new row is a real node from the moment it appears; leaving it empty
-  deletes it. Those deletes skip the trash on purpose.
+- On the web a new row is a real node from the moment it appears; leaving it
+  empty deletes it. Those deletes skip the trash on purpose. On iOS a new row
+  isn't in the tree until it has text.
 - The leaf-only view still exists in the web code with no toggle; Tab is
   disabled in it. See [Get around](get-around.md).
-- On iOS, keys typed within about 100ms of Return are lost or land in the row
-  just left: the new row's field takes focus a beat after Return. XCUITest on
-  the on-screen keyboard types that fast; a person doesn't, and a hardware
-  keyboard queues its keys. So drives end a `typeText` at each Return rather
-  than typing past it. Closing the gap would take one field that stays focused
-  across rows.
+- On iOS one text field types every row in turn: the list gives the open row the
+  same identity whichever task it is (`openRowId`). With a field per row, keys
+  pressed in the moment between two fields were lost, the second of a double
+  Return among them. Return is caught as it's pressed (`ReturnKey.swift`), not
+  when its line break reaches SwiftUI, for the same reason.

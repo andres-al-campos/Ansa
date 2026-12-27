@@ -113,12 +113,14 @@ final class ReorderDrag {
     /// - Parameters:
     ///   - order: every visible row, in visual order. Re-read each tick, since
     ///     the tree can change under a drag.
+    ///   - viewId: what the list calls a row, which is what it scrolls to.
     ///   - onScroll: re-run the hit-test. The rows moved under a finger that
     ///     did not, so the target on screen is about to be wrong, and the move
     ///     handler only fires on movement.
     func startScrolling(
         _ proxy: ScrollViewProxy,
         order: @escaping () -> [NodeId],
+        viewId: @escaping (NodeId) -> NodeId,
         onScroll: @escaping () -> Void
     ) {
         stopScrolling()
@@ -137,7 +139,7 @@ final class ReorderDrag {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(10))
                 guard !Task.isCancelled, let self, self.isActive else { return }
-                self.tick(proxy, order: order, onScroll: onScroll)
+                self.tick(proxy, order: order, viewId: viewId, onScroll: onScroll)
             }
         }
     }
@@ -147,6 +149,7 @@ final class ReorderDrag {
     private func tick(
         _ proxy: ScrollViewProxy,
         order: () -> [NodeId],
+        viewId: (NodeId) -> NodeId,
         onScroll: () -> Void
     ) {
             let order = order()
@@ -176,7 +179,7 @@ final class ReorderDrag {
                 guard order.indices.contains(next) else { return }
                 scrollCursor = next
                 withAnimation(.linear(duration: duration)) {
-                    proxy.scrollTo(order[next], anchor: goingUp ? .top : .bottom)
+                    proxy.scrollTo(viewId(order[next]), anchor: goingUp ? .top : .bottom)
                 }
                 onScroll()
             }
