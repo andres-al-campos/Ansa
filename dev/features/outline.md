@@ -1,6 +1,6 @@
 # Outline a project
 
-Updated 2026-12-27 00:33, at 1.0.1.
+Updated 2026-12-27 12:45, at 1.0.1.
 
 Write a project's tasks and break them down until the leaves are small enough
 to do. Projects are the top-level rows; everything else nests under them.
@@ -24,7 +24,8 @@ to do. Projects are the top-level rows; everything else nests under them.
 - iOS: from the first tap on a row the keyboard stays up through every edit
   (switching rows, Return, indenting, ticking, dragging, deleting, folding)
   until Done, Return on an empty row, or leaving the screen.
-  Backspace on an empty row removes it and steps to the row above
+  Backspace on an empty row removes it and steps to the row above.
+  Holding it stops there: one press removes at most one row
 - iOS: + with no row open adds to the end of the screen you're on; to add beside
   a row, tap it and press Return
 - Limits: 200 characters per task, 5000 nodes per account
@@ -56,6 +57,8 @@ Preconditions: `./build.sh web --no-auth` running.
   keyboard is down and no empty task is left, on screen or on the Worker. ✗
   against a build with a field per row: a quick second Return was lost, which
   left an empty row open.
+  A third holds Backspace on an empty row. ✗ with the rule in
+  `HeldDelete.swift` off: the row above was wiped too.
 
 
 Last driven 2026-10-06 by the script; by hand 2026-10-04, which also showed the

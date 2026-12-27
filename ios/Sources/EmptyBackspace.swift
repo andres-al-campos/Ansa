@@ -1,3 +1,4 @@
+import AnsaCore
 import ObjectiveC
 import UIKit
 
@@ -13,15 +14,15 @@ extension Notification.Name {
 /// changes nothing. `onKeyPress` hears hardware keyboards only. What does see
 /// the key is `deleteBackward` on the `UITextView` behind a vertical-axis
 /// `TextField`, so this wraps that method for every text view in the app and
-/// posts when the view was empty. Posting is all it does: the original always
-/// runs, and a view nobody listens for behaves exactly as before.
+/// posts when the view was empty. A view nobody listens for behaves as before.
 ///
-/// Nothing here tells a held key from a fresh press. On the simulator the
-/// keyboard stops repeating once the text is empty, so a hold only clears. If
-/// a device keeps going, the row is deleted and the cursor steps to the row
-/// above, where the hold would go on clearing. Not checked on a phone.
+/// Once a row has gone this way, the rest of the same press is dropped, so a
+/// held key can't run on into the row above. See `HeldDelete`.
+@MainActor
 enum EmptyBackspace {
     static func install() { _ = installed }
+
+    private static var held = HeldDelete()
 
     private static let installed: Void = {
         let selector = #selector(UITextView.deleteBackward)
@@ -32,11 +33,15 @@ enum EmptyBackspace {
             // UIKit only calls this on the main thread. The original runs
             // outside the isolated blocks, which is what lets them not capture
             // it.
-            let empty = MainActor.assumeIsolated { !view.hasText }
+            let (allowed, empty) = MainActor.assumeIsolated {
+                (held.allows(at: CACurrentMediaTime()), !view.hasText)
+            }
+            guard allowed else { return }
             original(view, selector)
             guard empty else { return }
             MainActor.assumeIsolated {
                 NotificationCenter.default.post(name: .emptyBackspace, object: view)
+                held.removedRow()
             }
         }
         let replacement = imp_implementationWithBlock(wrapped)

@@ -192,4 +192,33 @@ final class KeyboardTests: XCTestCase {
         try need(wrong.isEmpty, "Left an empty task, or the keyboard up, after: \(wrong.joined(separator: "; ")).")
         print("✓ Return twice ended the session each way and left no empty task")
     }
+
+    /// Holding Backspace on an empty row removes it and leaves the row above
+    /// alone. The simulator stops repeating when a row empties, so a hold that
+    /// starts in text is covered by HeldDeleteTests instead.
+    func testAHeldBackspaceStopsAtOneRow() async throws {
+        let name = "drive keys " + String(UUID().uuidString.prefix(6)).lowercased()
+        let project = try await LocalAPI.makeProject(name, tasks: ["One", "Row above to keep"])
+        self.project = project
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home"].tap()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        try need(card.waitForExistence(timeout: 10), "Home doesn't show \"\(name)\". Check that the app reached the local Worker.")
+        card.tap()
+        let keyboard = app.keyboards.firstMatch
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch
+        func text() -> String { field.value as? String ?? "nothing" }
+
+        app.buttons["Row above to keep"].tap(); _ = keyboard.waitForExistence(timeout: 5)
+        app.press("next"); try await Task.sleep(for: .milliseconds(800))
+        keyboard.keys["delete"].press(forDuration: 2.5)
+        try await Task.sleep(for: .milliseconds(600))
+        let held = text()
+        print("HELD \(held)")
+        try need(held == "Row above to keep", "A held Backspace ran on into the row above and left \"\(held)\". Check HeldDelete.swift.")
+        app.press("delete"); try await Task.sleep(for: .milliseconds(600))
+        try need(text() == "Row above to kee", "A new press after letting go should delete one letter, and left \"\(text())\". Check HeldDelete.swift.")
+        print("✓ a held Backspace removes one row and stops")
+    }
 }
