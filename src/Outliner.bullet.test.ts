@@ -88,36 +88,6 @@ test('the dot is brighter than its surround in every state', () => {
   expect(declarations('.bullet:hover::after', 'background')).toEqual(['var(--ink)'])
 })
 
-test('all three states light as a brass outline of the same weight', () => {
-  // The drop highlight must not depend on how the row happens to be folded.
-  // Expanded already draws a 2px ring; collapsed and leaf are made to match.
-  expect(declarations('.row.drop-into .bullet::before', 'border-color')).toEqual(['var(--brass)'])
-
-  // The collapsed rule adds a stroke to an existing box, so it sets longhands;
-  // the leaf rule builds its box from nothing and uses the shorthand. Either
-  // way the drawn result has to be the same 2px brass ring.
-  for (const selector of [
-    '.row.drop-into .bullet.parent.collapsed::before',
-    '.row.drop-into .bullet.leaf::before',
-  ]) {
-    const rule = body(selector)
-    expect(rule).toMatch(/border(?:-width)?\s*:\s*(?:2px|2px solid)/)
-    expect(rule).toMatch(/border(?:-color)?\s*:\s*(?:2px solid )?var\(--brass\)/)
-  }
-})
-
-test('no drop rule fills a bullet or touches its dot', () => {
-  // Filling the disc lit a solid 18px of brass where the other two states lit a
-  // 2px line, so the same row flared far brighter collapsed than expanded.
-  expect(body('.row.drop-into .bullet.parent.collapsed::before')).not.toMatch(
-    /(?:^|;)\s*background\s*:/,
-  )
-
-  // Brassing the dot turns a dot-inside-a-highlight into one solid blob, and
-  // did it for leaves only — a third behaviour across three states.
-  expect(css).not.toMatch(/^\.row\.drop-into \.bullet[^{]*::after/m)
-})
-
 test('zoom is revealed by hover but stays the quietest thing in the row', () => {
   // The point of moving zoom to the right edge was that it stops competing:
   // it used to be a triangle in the gutter that landed on a nesting guide and
@@ -157,14 +127,6 @@ test('zoom is pushed to the row edge by auto margin, not by a fixed width', () =
   expect(margin[0].split(/\s+/).at(-1)).toBe('auto')
 })
 
-test('the collapsed drop rule outranks the expanded ring it overrides', () => {
-  // `.bullet.collapsed::before` ties with `.bullet.parent::before` on
-  // specificity, and the loser of a tie is whichever comes first. Naming all
-  // three classes wins outright instead of depending on rule order.
-  expect(css).toContain('.row.drop-into .bullet.parent.collapsed::before')
-  expect(css).not.toMatch(/\.row\.drop-into \.bullet\.collapsed::before/)
-})
-
 /**
  * The hovered row's band was `var(--sunk)`, which is 1.027:1 against the dark
  * ground — a change too small to see, which is what put this test here. --sunk
@@ -187,18 +149,21 @@ test('the hovered row has its own background token, not the shared --sunk', () =
  * The bullet gets there without `:active`, though, and the difference matters.
  * A press on a parent bullet is usually a fold, and `.bullet:active` would flash
  * grabbing the instant that click began — promising a drag the click won't
- * perform. So the bullet's grabbing cursor rides `body.dragging`, which the
+ * perform. So the bullet's mid-drag cursor rides `body.dragging`, which the
  * outliner sets only once a row is actually lifted; a leaf rests on grab, a
  * parent on pointer. The rail rows have no fold-click to collide with, so they
- * keep the plain `:active` scheme. If the bullet's grabbing cursor drifts back
+ * keep the plain `:active` scheme. If the bullet's mid-drag cursor drifts back
  * onto `:active`, the fold-click flash comes back with it.
  */
 test('the drag handles show a grab cursor', () => {
   // A leaf has no fold, so its resting cursor is the grab.
   expect(declarations('.bullet:not(.folds)', 'cursor')).toEqual(['grab'])
-  // The bullet's grabbing cursor is armed by a live drag, not by a press — so it
-  // sits on body.dragging, never on .bullet:active (which would fire on a fold).
-  expect(declarations('body.dragging, body.dragging .bullet', 'cursor')).toEqual(['grabbing'])
+  // A live drag shows the plain arrow: a grabbing hand covers the insertion
+  // line's head dot. It sits on body.dragging, never on .bullet:active, which
+  // would fire on a fold.
+  expect(
+    declarations('body.dragging, body.dragging :is(.bullet, .label, .check, .proj)', 'cursor'),
+  ).toEqual(['default'])
   expect(css).not.toMatch(/\.bullet:active/)
   // The rail's draggable rows have no fold-click, so grabbing on the press is
   // safe there and still the scheme. Matched against the text rather than

@@ -9,7 +9,7 @@
  */
 
 import { expect, test } from 'vitest'
-import { dropTargetAt, type HitRow, type RowHit } from './dropTarget'
+import { dropGroup, dropTargetAt, type HitRow, type RowHit } from './dropTarget'
 import type { Tree } from '@shared/tree'
 
 // Three rows, 32px tall, stacked from y=0. `a` is a parent of `b`.
@@ -59,9 +59,9 @@ test("the dragged row's own slot offers to put it back", () => {
 })
 
 test('a row is never nested into its own descendant', () => {
-  // Descendants aren't rendered mid-drag, so this is belt-and-braces: dragging
-  // `a` over its child `b` must refuse rather than build a cycle.
-  expect(at(100, 48, 'a')).toBeNull()
+  // The children stay on screen and travel with the row, so hovering one means
+  // putting the row back, never a cycle.
+  expect(at(100, 48, 'a')).toEqual({ id: 'a', mode: 'return' })
 })
 
 test('the pointer x picks the depth in a gap', () => {
@@ -84,4 +84,12 @@ test('a pointer past the last row hits nothing', () => {
   // Below every row box: no target rather than the nearest one, so releasing in
   // empty space cancels instead of dropping somewhere arbitrary.
   expect(at(100, 500)).toBeNull()
+})
+
+test('the group that lights is the new parent and everything under it', () => {
+  expect(dropGroup(at(100, 16), visible)).toEqual({ first: 0, last: 1 }) // into a
+  expect(dropGroup(at(61, 62), visible)).toEqual({ first: 0, last: 1 }) // beside b, in a
+  expect(dropGroup(at(500, 62), visible)).toEqual({ first: 1, last: 1 }) // under b
+  expect(dropGroup(at(0, 62), visible)).toEqual({ first: 0, last: 2 }) // the top level
+  expect(dropGroup(at(100, 80, 'c'), visible)).toBeNull() // put back
 })

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { exportTree, parseTree, saveTree } from './storage'
 import { putTree } from './api'
-import { dropTargetAt, measureRows, type DropTarget } from './dropTarget'
+import { dropGroup, dropTargetAt, measureRows, type DropTarget } from './dropTarget'
 import {
   commitAndAddSiblingEdit,
   commitEditEdit,
@@ -87,6 +87,8 @@ const IS_DESKTOP =
 // how long a real click lasts (~80-150ms) or clicks arm drags by accident.
 const DRAG_SLOP = 5
 const DRAG_HOLD = 300
+// How long a drag rests on a folded task before it opens.
+const DRAG_OPEN = 650
 
 interface VisibleRow {
   id: NodeId
@@ -107,7 +109,6 @@ function visibleRows(
   scope: NodeId | null,
   leafOnly: boolean,
   hideDone: boolean,
-  dragId: NodeId | null,
 ): VisibleRow[] {
   if (leafOnly) {
     const leaves = scope
@@ -123,9 +124,6 @@ function visibleRows(
     for (const child of childrenOf(tree, parentId)) {
       if (hideDone && child.done) continue
       out.push({ id: child.id, depth, flat: false })
-      // While dragging, the lifted item's subtree is hidden so the list closes
-      // up. Its own row stays, rendered as a slim "return here" slot.
-      if (child.id === dragId) continue
       if (!child.collapsed) walk(child.id, depth + 1)
     }
   }
@@ -631,7 +629,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
   // Resolve the pointer position to a drop target: which row, and which of its
   // three bands (top quarter = before, middle = into, bottom quarter = after).
   // Hovering the lifted item's own slot returns 'return' — drop there to put it
-  // back untouched. Descendants aren't rendered mid-drag, so cycles can't arise.
+  // back untouched.
   //
   // The middle band of a row is 'into' (nest as its first child). The top and
   // bottom quarters are insertion *gaps*; there the pointer's X picks a depth,
@@ -704,6 +702,18 @@ export default function Outliner({ initial }: { initial: Tree }) {
       })
     }
   }
+
+  // Holding over a folded task opens it, so a drop can go among its children.
+  const holdOpen = drop?.mode === 'into' && byId(tree, drop.id)?.collapsed ? drop.id : null
+  useEffect(() => {
+    if (!holdOpen) return
+    const timer = window.setTimeout(() => {
+      setTree(toggleCollapsed(treeRef.current, holdOpen), { op: 'toggleCollapsed', id: holdOpen })
+    }, DRAG_OPEN)
+    return () => window.clearTimeout(timer)
+    // setTree is new each render; only the row being held over matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdOpen])
 
   // While a drag is live, track the pointer globally and end on release.
   useEffect(() => {
@@ -822,12 +832,17 @@ export default function Outliner({ initial }: { initial: Tree }) {
   }, [scope, tree])
 
   const rows = useMemo(
-    () => visibleRows(tree, scope, leafOnly, hideDone, dragId),
-    [tree, scope, leafOnly, hideDone, dragId],
+    () => visibleRows(tree, scope, leafOnly, hideDone),
+    [tree, scope, leafOnly, hideDone],
   )
   // The global drag handler reads the visible list without re-subscribing.
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  // Rows can change under a still pointer, as when a held-over task opens.
+  useLayoutEffect(() => {
+    if (dragId && ghostAt) setDrop(hitTest(ghostAt.x, ghostAt.y))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows])
 
   // Slide the rows below a fold to their new place instead of letting them jump.
   useFoldAnimation(tree, rows)
@@ -1329,6 +1344,10 @@ export default function Outliner({ initial }: { initial: Tree }) {
   // The card that follows the pointer while dragging: just the grabbed item,
   // shown collapsed — never its children, even when dragging a parent.
   const dragNode = dragId ? byId(tree, dragId) : undefined
+  // The rows lit as the drop's new home, and the ones being moved, which stay
+  // where they were, greyed, to show where that is.
+  const lit = dropGroup(drop, rows)
+  const lifted = dragId ? dropGroup({ id: dragId, mode: 'into' }, rows) : null
 
   const canGoBack = nav.i > 0
   const canGoForward = nav.i < nav.stack.length - 1
@@ -1695,23 +1714,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
             </p>
           )}
 
-          {rows.map(({ id, depth, flat }) => {
+          {rows.map(({ id, depth, flat }, i) => {
             const node = byId(tree, id)
             if (!node) return null
-
-            // The lifted item leaves a slim slot behind (children hidden, list
-            // closed up). Hovering it is the always-available "put it back" drop.
-            if (dragId === id) {
-              return (
-                <div
-                  key={id}
-                  data-id={id}
-                  className={'row gap-slot' + (drop?.id === id ? ' drop-return' : '')}
-                  style={{ paddingLeft: ROW_PAD + depth * INDENT } as React.CSSProperties}
-                  aria-hidden
-                />
-              )
-            }
 
             const parent = !isLeaf(tree, id)
             // A root is a project: draw it with the parent bullet (grey halo)
@@ -1732,13 +1737,13 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   .join(' › ')
               : ''
 
-            const dropHere = drop?.id === id ? drop.mode : null
+            const lineHere = drop?.line?.id === id ? drop.line : null
+            const isLit = !!lit && i >= lit.first && i <= lit.last
+            const isLifted = !!lifted && i >= lifted.first && i <= lifted.last
             // The insertion line starts under the guide of its chosen depth, so
             // its indent previews exactly where the row will land.
             const dropIndent =
-              (dropHere === 'before' || dropHere === 'after') && drop?.depth !== undefined
-                ? GUIDE_X0 + drop.depth * INDENT
-                : null
+              lineHere ? GUIDE_X0 + lineHere.depth * INDENT : null
 
             return (
               <div
@@ -1749,9 +1754,14 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   (node.done ? ' done' : '') +
                   (node.collapsed && parent && !flat ? ' collapsed' : '') +
                   (rippleDelay !== undefined ? ' ripple' : '') +
-                  (dropHere === 'into' ? ' drop-into' : '') +
-                  (dropHere === 'before' ? ' drop-before' : '') +
-                  (dropHere === 'after' ? ' drop-after' : '')
+                  (lineHere ? ` drop-${lineHere.side}` : '') +
+                  (isLit ? ' lit' : '') +
+                  (isLit && i === lit.first ? ' lit-first' : '') +
+                  (isLit && i === lit.last ? ' lit-last' : '') +
+                  (isLifted ? ' lifted' : '') +
+                  (isLifted && i === lifted.first ? ' lifted-first' : '') +
+                  (isLifted && i === lifted.last ? ' lifted-last' : '') +
+                  (isLifted && drop?.mode === 'return' ? ' lifted-back' : '')
                 }
                 style={
                   {
@@ -1761,6 +1771,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   } as React.CSSProperties
                 }
               >
+                {dragId && <span className="drop-wash" aria-hidden />}
                 {/* Nesting guides: one vertical line per level of ancestry, so
                     you can read what belongs under what without counting indent. */}
                 {!flat &&

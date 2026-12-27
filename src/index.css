@@ -29,6 +29,13 @@
   --brass: #9c6f28;
   --brass-ink: #7d5820;
   --brass-soft: #f3e8d4;
+  /* A drag: the group it would join, and the place it was lifted from. */
+  --drop-fill: rgba(156, 111, 40, 0.2);
+  --drop-edge: rgba(156, 111, 40, 0.75);
+  --lifted: rgba(108, 118, 134, 0.2);
+  --lifted-back: rgba(108, 118, 134, 0.3);
+  /* Picked, not blended: grey over the gold fill turns muddy. */
+  --lifted-lit: #d9d4ca;
   --leaf: #2c7457;
   --bar: #4a7bb5;
   --bar-track: #e2e7ee;
@@ -96,6 +103,11 @@
     --brass: #d3a45c;
     --brass-ink: #e0b876;
     --brass-soft: #32281a;
+    --drop-fill: rgba(211, 164, 92, 0.2);
+    --drop-edge: rgba(211, 164, 92, 0.75);
+    --lifted: rgba(152, 161, 176, 0.2);
+    --lifted-back: rgba(152, 161, 176, 0.3);
+    --lifted-lit: #423f3a;
     --leaf: #64b795;
     --bar: #6f9fd8;
     --bar-track: #252b35;
@@ -1069,62 +1081,42 @@ button { font: inherit; color: inherit; }
 
 /* ---- drag & drop ---- */
 
-/* The lifted item collapses to an empty slot the size of a row: its children
- * are hidden and the list closes up, leaving a marked gap where it was. The
- * gap stays faintly outlined for the whole drag so "put it back here" is always
- * findable, and fills in solid when it's the active drop target. */
-.row.gap-slot {
-  height: 16px;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-radius: 4px;
-  /* Always faintly present during a drag, so the "put it back" spot never
-     disappears. A dashed edge at reduced opacity reads as a placeholder, not a
-     real drop line. */
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--brass);
-  opacity: 0.5;
+/* The group a drop would join lights up whole, so you see the new siblings.
+ * Each row paints its own slice, and the first and last close the outline. It
+ * comes and goes in place, as fast as a hover: nothing slides between groups. */
+body.dragging .row:hover { background: none; }
+.drop-wash {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  border: 0 solid var(--drop-edge);
+  opacity: 0;
+  transition: opacity 90ms ease-out;
 }
-.row.gap-slot:hover { background: transparent; }
-/* Hovering the gap: it fills in solid to say "release to leave it here". */
-.row.gap-slot.drop-return {
-  background: var(--brass-soft);
-  box-shadow: inset 0 0 0 1.5px var(--brass);
-  opacity: 1;
-}
+.row.lit .drop-wash { opacity: 1; background: var(--drop-fill); border-inline-width: 1px; }
+.row.lit-first .drop-wash { border-top-width: 1px; border-radius: 8px 8px 0 0; }
+.row.lit-last .drop-wash { border-bottom-width: 1px; border-radius: 0 0 8px 8px; }
+.row.lit-first.lit-last .drop-wash { border-radius: 8px; }
 
-/* Drop *into*: the whole row lights up as the container you'd nest under. */
-.row.drop-into {
-  background: var(--brass-soft);
-  box-shadow: inset 0 0 0 1.5px var(--brass);
-}
-/* The bullet is the thing you're dropping *into*, so it goes brass — but only
- * its outline, never its fill. All three states light the same way: the ring
- * takes a brass stroke, the disc takes a brass stroke of the same weight over
- * its usual fill, and a leaf gets one drawn around its dot.
- *
- * Filling the disc instead would light a solid 18px of brass where the other
- * two states light a 2px line, so the one row you are pointing at would flare
- * far brighter than the same row does in any other state. The dot is left
- * alone throughout, so the mark keeps reading as a dot inside a highlight. */
-.row.drop-into .bullet::before { border-color: var(--brass); }
-.row.drop-into .bullet.parent.collapsed::before {
-  /* The disc keeps its fill and gains the same 2px ring the expanded state
-   * draws. Inset 0 with a 2px border puts that stroke on the disc's own edge,
-   * so the bullet does not change size when it lights up. */
-  border-width: 2px;
-  border-color: var(--brass);
-}
-/* A leaf has no surround to stroke, so ::before is drawn purely for this — a
- * ring around the dot, matching the other two rather than flooding the dot
- * itself with brass. */
-.row.drop-into .bullet.leaf::before {
+/* What's being moved stays where it was, greyed, so you can see where it came
+ * from and drop it back there. In a lit group the grey takes a hint of its gold,
+ * as a solid colour that covers the wash. */
+.row.lifted > :not(.drop-wash, .guide, .zoom) { opacity: 0.55; }
+body.dragging .row .zoom { opacity: 0; }
+.row.lifted::before {
   content: '';
   position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  border: 2px solid var(--brass);
+  inset: 0 3px;
+  z-index: -1;
+  background: var(--lifted);
+  transition: background-color 90ms ease-out;
 }
+.row.lifted.lit::before { background: var(--lifted-lit); }
+.row.lifted-back::before { background: var(--lifted-back); }
+.row.lifted-first::before { top: 2px; border-radius: 6px 6px 0 0; }
+.row.lifted-last::before { bottom: 2px; border-radius: 0 0 6px 6px; }
+.row.lifted-first.lifted-last::before { border-radius: 6px; }
 
 /* Drop *between*: an insertion line at the row's top or bottom edge. Its left
  * edge starts at --drop-x — the indent of the level the pointer picked — so the
@@ -1177,7 +1169,6 @@ button { font: inherit; color: inherit; }
   border: 1px solid var(--edge);
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
-  transform: rotate(-1.5deg);
 }
 .drag-ghost .bullet { margin-block: -3px; }
 .drag-ghost .ghost-label {
@@ -1372,20 +1363,6 @@ button { font: inherit; color: inherit; }
   /* Hold-to-drag must not scroll the page under the finger on touch. */
   touch-action: none;
 }
-/* Once a drag is live the ghost card is what you're "holding", so drop the grab
- * cursor for a plain arrow — the grabbing hand's fat palm sat right on the
- * insertion line's head dot and hid the indent it marks. That is why it also
- * wins over the handles' own grab/grabbing cursors for the length of the drag:
- * here the cursor's job is reading the drop target, not advertising a gesture
- * you are already performing.
- *
- * The `:is(…, .bullet)` repeat is a specificity weight, not a wider match: it
- * matches exactly what `.bullet` alone would, but :is() takes its heaviest
- * argument's specificity, so this outranks the `body.dragging` grabbing rule
- * further down without depending on which rule comes last. */
-body:has(.row.gap-slot),
-body:has(.row.gap-slot) .bullet:is(:active, :hover, .bullet),
-body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
 /* The dot: 6px, in the centre, in every state, and always the brightest part of
  * the bullet. It is the one part that never changes — and it is the drag
  * handle, so the thing you grab is the thing that is lit, with the surround
@@ -1464,22 +1441,15 @@ body:has(.row.gap-slot) .proj:is(:active, :hover, .proj) { cursor: default; }
  *
  * No grab cursor on the leaves that are only drag handles — hold-to-drag is a
  * power-user gesture and the sheet deliberately doesn't advertise it at rest
- * (see the `.row.gap-slot` rule above). So a leaf reads as inert, which is what
+ * (see the `body.dragging` rule below). So a leaf reads as inert, which is what
  * a click on it does. */
 .bullet:not(.folds) { cursor: grab; }
 
-/* Every bullet is a drag handle, so every bullet says so — but grabbing means a
- * drag is actually happening, not merely that a bullet is pressed. A press on a
- * parent is usually a fold, and :active would flash grabbing the instant that
- * click begins. So the grabbing cursor rides `body.dragging`, which the outliner
- * sets only while a row is lifted (see the drag effect in Outliner.tsx): once a
- * real drag arms, the whole surface shows grabbing until release. A leaf rests
- * on grab already (the rule above); a parent rests on pointer, since its click
- * folds.
- *
- * Everything draggable still looks draggable at rest — this only stops the
- * grabbing cursor from promising a drag that a fold-click isn't. */
-body.dragging, body.dragging .bullet { cursor: grabbing; }
+/* Once a drag is live the ghost card is what you're holding, so the cursor is a
+ * plain arrow: a grabbing hand sits right on the insertion line's head dot and
+ * hides the indent it marks. `body.dragging` is set only while a row is lifted,
+ * so pressing a bullet to fold it never changes the cursor. */
+body.dragging, body.dragging :is(.bullet, .label, .check, .proj) { cursor: default; }
 
 
 /* 24px to click, 15px drawn (::before), centred. */
