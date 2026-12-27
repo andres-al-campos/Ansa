@@ -1,6 +1,6 @@
 # Outline a project
 
-Updated 2026-11-02 22:12, at 0.1.0.
+Updated 2026-12-26 21:34, at 1.0.1.
 
 Write a project's tasks and break them down until the leaves are small enough
 to do. Projects are the top-level rows; everything else nests under them.
@@ -20,7 +20,11 @@ to do. Projects are the top-level rows; everything else nests under them.
   - Escape: cancel the edit
 - Web: Enter with nothing focused adds a task to the current scope
 - Web undo/redo: ⌘/Ctrl+Z, ⇧⌘Z or Ctrl+Y, when no field is focused
-- iOS: the row is the input; an adding mode where Return asks for another row
+- iOS: the row is the input; Return asks for another row
+- iOS: from the first tap on a row the keyboard stays up through every edit
+  (switching rows, Return, indenting, ticking, dragging, deleting, folding)
+  until Done or leaving the screen. Return on an empty new row does nothing.
+  Backspace on an empty row removes it and steps to the row above
 - iOS: + with no row open adds to the end of the screen you're on; to add beside
   a row, tap it and press Return
 - Limits: 200 characters per task, 5000 nodes per account
@@ -45,6 +49,9 @@ Preconditions: `./build.sh web --no-auth` running.
   parent, presses Done, then +, and checks the new task lands at the end of the
   project and not under the parent, then that Return on a tapped row still adds
   beside it. ✗ against a build that kept the edited row as the plus's anchor.
+- `ios/build.sh drive keyboard` (~60s, simulator): 21 edits in one session,
+  counting every time the keyboard starts to leave, blinks included. ✗ against
+  a build that closed the keyboard whenever the open row went.
 
 Last driven 2026-10-06 by the script; by hand 2026-10-04, which also showed the
 first gotcha below. iOS 2026-10-09: ✓, and ✗ against a build whose Indent did
@@ -72,8 +79,15 @@ nothing.
   tuned by hand, so they change only together, by one factor. Dots and the tick
   sit dead centre; drawn sizes stay even, so they centre on whole pixels. The
   folded disc is 16px: 18 was heavier than the rings beside it. Applies *Set looks in the design system*.
+- 2026-12-26 21:34, 1.0.1. On iOS only Done, or leaving the screen, puts the keyboard down. Return and
+  Backspace on an empty row used to, as a way of saying you'd finished, and it
+  read as the keyboard dropping mid-edit. Applies none.
 
 ## Gotchas
+
+- `typeText` in a UI test makes the on-screen keyboard leave and come back, and
+  the list can settle behind it. Use `app.press` (`ios/UITests/Gestures.swift`)
+  when the check is about the keyboard.
 
 - Undo is web only and covers your own edits. An edit from another device or a
   Claude replaces the tree without a checkpoint, so ⌘Z doesn't undo it. iOS has

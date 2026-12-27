@@ -31,7 +31,7 @@ final class OutlineTests: XCTestCase {
         app.typeText(name + "\n")
         // More rows than fit above the keyboard, so the last only stays in
         // view if the run scrolls.
-        for i in 1...14 { app.typeText("Row \(i)\n") }
+        for _ in 1...14 { app.press("a", "next") }
 
         // The keyboard reports where it is mid-slide; wait for it to stop.
         var top = keyboard.frame.minY

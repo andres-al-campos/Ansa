@@ -18,8 +18,8 @@ extension Notification.Name {
 ///
 /// Nothing here tells a held key from a fresh press. On the simulator the
 /// keyboard stops repeating once the text is empty, so a hold only clears. If
-/// a device keeps going, the row is deleted, as a held Backspace does on the
-/// web — and the listener ends the edit, so it stops at one row.
+/// a device keeps going, the row is deleted and the cursor steps to the row
+/// above, where the hold would go on clearing. Not checked on a phone.
 enum EmptyBackspace {
     static func install() { _ = installed }
 

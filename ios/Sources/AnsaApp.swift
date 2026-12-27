@@ -35,6 +35,9 @@ struct AnsaApp: App {
                 // The outliner still works; every write goes out with the dev
                 // user header instead of a bearer token.
                 OutlineView()
+                    #if DEBUG
+                    .overlay(alignment: .top) { KeyboardDrops() }
+                    #endif
             }
         }
     }

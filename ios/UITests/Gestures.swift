@@ -12,3 +12,17 @@ extension XCUIElement {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.1)
     }
 }
+
+extension XCUIApplication {
+    /// Presses the on-screen keys, as a thumb does. Not `typeText`: that makes
+    /// the keyboard leave and come back on its own, which blinks it and lets
+    /// the list fall behind it, and the app gets the blame.
+    func press(_ keys: String...) {
+        for k in keys {
+            // A letter's key is named by the case it would type.
+            let key = [keyboards.keys[k], keyboards.keys[k.uppercased()], keyboards.buttons[k]]
+                .first { $0.exists }
+            key?.tap()
+        }
+    }
+}

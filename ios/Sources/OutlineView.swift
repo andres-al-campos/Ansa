@@ -122,6 +122,8 @@ struct OutlineView: View {
     /// being torn down and the one being built, and Return-for-new-sibling
     /// lost it every time. Naming the id makes the target unambiguous.
     @FocusState private var focusedRow: NodeId?
+    /// What waits for the next row to have the keyboard. See `leaveOpenRow`.
+    @State private var whenTyping: [() -> Void] = []
 
     /// The focus value of `keyboardHolder`, a field that is never a row.
     private static let keyboardHolderId: NodeId = "\u{0}keyboard-holder"
@@ -256,6 +258,10 @@ struct OutlineView: View {
             // animated transaction reaching Search's list cancelled that
             // scroll mid-drag. The field and the buttons on its line animate
             // themselves (`SearchModel.searchMotion`, by value).
+            // Rows are text views; `keyboardHolder` is a text field and says
+            // nothing here.
+            .onReceive(NotificationCenter.default.publisher(
+                for: UITextView.textDidBeginEditingNotification)) { _ in nowTyping() }
             .onChange(of: searchFocused) { _, focused in
                 searchModel.keysMoved(up: focused)
             }
@@ -1040,16 +1046,13 @@ struct OutlineView: View {
                     rippleDelay: interactive ? ripple.delay(for: row.node.id) : nil,
                     groupDone: groupDone(row.node),
                     onBeginEdit: { beginEdit(row.node) },
-                    onBlur: { id in commitEdit(from: id, releasingFocus: false) },
+                    onBlur: { keepTyping(in: $0) },
                     // Return commits this row and opens the next. One meaning,
                     // always — there is no longer an adding mode for it to
                     // branch on.
                     //
-                    // It is not also the way out. Committing an *empty* row is,
-                    // and `submitAdding` ends the session on one because there
-                    // is nothing to file. So pressing Return on the blank it
-                    // just opened puts the keyboard down, without Return itself
-                    // having to check anything.
+                    // It is not also the way out: only Done puts the keyboard
+                    // down.
                     onSubmit: { submitAdding() },
                     onBackspaceEmpty: { removeEmptied(row.node.id) },
                     // No-ops behind the swipe. A gesture there could pick
@@ -1587,10 +1590,8 @@ struct OutlineView: View {
 
     /// End the session, filing whatever is in the open field.
     ///
-    /// The explicit way out, for a row you have typed something into — the
-    /// implicit one is Return on an empty row, which is the same exit reached
-    /// by a rule rather than by a button. `stopAdding` is both, so a half-typed
-    /// row is saved here exactly as blur saves it.
+    /// The only way out while you stay on the screen: nothing else you do to the
+    /// rows puts the keyboard down. A half-typed row is saved, as blur saves it.
     ///
     /// A glyph rather than the word "Done", to match the two indent buttons
     /// sharing the strip. `checkmark` and not `checkmark.circle.fill`, which is
@@ -1827,6 +1828,11 @@ struct OutlineView: View {
     /// the row you were reading, and without the tween there is nothing to
     /// follow, so it reads as the row teleporting and has to be hunted for.
     private func toggleFold(_ id: NodeId, proxy: ScrollViewProxy) {
+        // Folding hides the row being typed, so the cursor goes to its parent.
+        if edit.editing != id, openRow(isIn: id), let parent = TreeOps.byId(tree, id) {
+            leaveOpenRow(for: parent) { toggleFold(id, proxy: proxy) }
+            return
+        }
         // Where the row sits in the viewport right now, as a fraction of it.
         // Captured before the op, because applying it is what moves everything.
         let anchor = viewportFraction(of: id)
@@ -2109,27 +2115,24 @@ struct OutlineView: View {
     /// Park focus on `keyboardHolder`, then hand it to `id` a turn later, once
     /// the update that builds `id`'s field has landed.
     private func holdKeyboard(
-        until id: NodeId, leavingEmpty: Bool, then landed: (() -> Void)? = nil
+        until id: NodeId, leavingEmpty: Bool
     ) {
         keyboardHolderCaps = leavingEmpty
         focusedRow = Self.keyboardHolderId
-        DispatchQueue.main.async { handOff(to: id, triesLeft: 10, then: landed) }
+        DispatchQueue.main.async { handOff(to: id, triesLeft: 10) }
     }
 
     /// Move focus from the holder to `id`, retrying until it sticks. One turn
     /// is not always enough: if `id`'s field is not built yet the write lands
     /// on nothing and focus stays in the holder, where typing goes nowhere
     /// visible. Seen on the phone after Return on a tapped row.
-    private func handOff(to id: NodeId, triesLeft: Int, then landed: (() -> Void)?) {
+    private func handOff(to id: NodeId, triesLeft: Int) {
         // Something else claimed focus in the meantime; leave it.
         guard focusedRow == Self.keyboardHolderId else { return }
         focusedRow = id
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
-            if focusedRow == id {
-                landed?()
-            } else if focusedRow == Self.keyboardHolderId, triesLeft > 0 {
-                handOff(to: id, triesLeft: triesLeft - 1, then: landed)
-            } else {
+            if focusedRow == Self.keyboardHolderId, triesLeft > 0 {
+                handOff(to: id, triesLeft: triesLeft - 1)
             }
         }
     }
@@ -2214,22 +2217,17 @@ struct OutlineView: View {
 
     /// Commit this row and open the next — what Return does, every time.
     ///
-    /// Except on an empty row, which files nothing and ends the session
-    /// instead. That is the whole way out: an empty task is not a task, so
-    /// saving one can only mean you are done. It also spares the user a second
-    /// blank row they would then have to get out of.
-    ///
-    /// The empty case creates nothing, so there is no blank to clean up. A real
-    /// task whose text was cleared goes to the trash, as Enter on an empty row
-    /// does on the web; ending the edit instead would commit the empty text,
-    /// which deletes it for good.
+    /// Except on an empty row, which has nothing to file: a new one stays open,
+    /// and a real task whose text was cleared goes to the trash, as Enter on an
+    /// empty row does on the web.
     ///
     /// The `sentinels.count > 1` fallback below is what makes Return work on a
     /// *tapped* row: `beginEdit` mounts no sentinels, so there is no waiting
     /// row to hop to and this commits and opens one the ordinary way.
     private func submitAdding() {
         guard !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            if let id = edit.editing { removeEmptied(id) } else { stopAdding() }
+            // A new row waits for its words: only Done ends the session.
+            if let id = edit.editing, !isSentinel(id) { removeEmptied(id) }
             return
         }
         // The active sentinel becomes a real task, keeping its id. The waiting
@@ -2266,28 +2264,71 @@ struct OutlineView: View {
         mintSentinel(after: next.id, depth: depth, anchor: created)
     }
 
-    /// Backspace or Return on an empty row. Matches `deleteRow` in
-    /// `src/Outliner.tsx`: the row goes to the trash, and the keyboard comes
-    /// down rather than the cursor stepping into the row above, so repeated
-    /// presses cannot work their way up the project.
-    ///
-    /// The trash keeps the name the row had before it was cleared, since the
-    /// clearing was never committed.
-    ///
-    /// A sentinel is not in the tree, so there is nothing to delete and this
-    /// just ends the run.
+    /// Backspace on an empty row, or Return on one that had text. Matches
+    /// `deleteRow` in `src/Outliner.tsx`: the row goes to the trash, under the
+    /// name it had, since the clearing was never committed. A new row was never
+    /// in the tree, so it is only dropped.
     private func removeEmptied(_ id: NodeId) {
+        guard edit.editing == id, let next = rowBeside(id) else { return }
+        if isSentinel(id) { beginEdit(next) } else { leaveOpenRow(for: next) { delete(id) } }
+    }
+
+    /// The row the cursor goes to when `id` and everything under it goes: the
+    /// one above, or below if it was the first. Nil when it is the only one.
+    private func rowBeside(_ id: NodeId) -> Node? {
+        let list = rows
+        guard let at = list.firstIndex(where: { $0.node.id == id }) else { return nil }
+        let gone = Set(TreeOps.subtreeOf(tree, id).map(\.id) + [id])
+        let stays = { (row: (node: Node, depth: Int)) in !gone.contains(row.node.id) && !isSentinel(row.node.id) }
+        return (list[..<at].last(where: stays) ?? list[at...].first(where: stays))?.node
+    }
+
+    /// Whether the row being typed is `id` or somewhere under it.
+    private func openRow(isIn id: NodeId) -> Bool {
+        guard let open = edit.editing else { return false }
+        return open == id || TreeOps.subtreeOf(tree, id).contains { $0.id == open }
+    }
+
+    /// Move the cursor to `next`, then do what takes the open row off screen.
+    ///
+    /// In that order because the keyboard stays up from the first tap on a row
+    /// until Done, and iOS takes it down the moment the field it is typing into
+    /// goes. Anything that removes or hides the open row comes through here;
+    /// ios/UITests/KeyboardTests.swift walks through them.
+    private func leaveOpenRow(for next: Node, then go: @escaping () -> Void) {
+        if let id = edit.editing, !edit.text.isEmpty,
+           let op = TreeOps.commitEdit(tree, id, edit.text) { apply(op) }
+        // Straight to the next row, as a tap on it would go: both rows are on
+        // screen, so there is no gap for `keyboardHolder` to cover. The old row
+        // goes when iOS says the next one has the keyboard, not after a guessed
+        // wait: under load a guess lets the row go first, and the keys blink.
+        edit.begin(next)
+        whenTyping.append(go)
+        focusedRow = next.id
+        // Never left undone, even if that word never comes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { nowTyping() }
+    }
+
+    /// A row's field has the keyboard, so what was waiting on that can go.
+    private func nowTyping() {
+        let waiting = whenTyping
+        whenTyping = []
+        for go in waiting { go() }
+    }
+
+    /// The open row's field lost the keyboard and nobody ended the edit, so it
+    /// takes it back. Only if it can't, as when the system has covered the app,
+    /// is the row saved and closed.
+    private func keepTyping(in id: NodeId) {
         guard edit.editing == id else { return }
-        if isSentinel(id) {
-            stopAdding()
-            return
+        DispatchQueue.main.async {
+            guard edit.editing == id, focusedRow == nil else { return }
+            claimFocus(id, triesLeft: 10)
         }
-        // The edit ends before focus is cleared, so the blur that follows
-        // finds nothing to commit. Committing an empty row deletes it for good,
-        // not to the trash.
-        edit.endEdit(rememberAnchor: nil)
-        focusedRow = nil
-        delete(id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard edit.editing == id, focusedRow != id else { return }
+            commitEdit(from: id, releasingFocus: false)
+        }
     }
 
     /// A deliberate delete, so the subtree is kept and can be restored.
@@ -2296,14 +2337,16 @@ struct OutlineView: View {
     /// `removeNode` is an editing mechanic — `commitEdit` dropping a row left
     /// blank — and a trash full of empty strings is no use for the deletes that
     /// matter.
-    /// Delete one row. The swipe knows the node; `delete(at:)` is the same thing
-    /// reached through `List`'s index-based path.
+    /// Delete one row.
     private func delete(_ id: NodeId) {
-        apply(.removeNode(id: id, trash: true))
-    }
-
-    private func delete(at offsets: IndexSet) {
-        for index in offsets { apply(.removeNode(id: rows[index].node.id, trash: true)) }
+        let remove = { apply(.removeNode(id: id, trash: true)) }
+        guard openRow(isIn: id), let next = rowBeside(id) else { return remove() }
+        if isSentinel(id) {
+            edit.text = ""
+            beginEdit(next)
+        } else {
+            leaveOpenRow(for: next, then: remove)
+        }
     }
 
     /// Navigate. Every user-initiated scope change goes through here rather
@@ -2846,12 +2889,13 @@ struct OutlineView: View {
         // turned it away and the typed text was lost. Tapping another task is
         // a save, never a discard.
         // Except an empty new row, which has nothing to save and is only
-        // dropped. Dropping it now deletes the list cell holding the keyboard
-        // in the same update that moves focus, and iOS took the keyboard down
-        // for that. It stays mounted until focus has landed on the tapped row.
-        let leftEmpty = wasEditing && leavingNewRow && leavingEmpty
-            ? sentinels.map(\.id) : nil
-        if wasEditing, edit.editing != node.id, leftEmpty == nil {
+        // dropped, once the cursor has left it.
+        if leavingNewRow, leavingEmpty {
+            let left = sentinels.map(\.id)
+            leaveOpenRow(for: node) { dropSentinels(left) }
+            return
+        }
+        if wasEditing, edit.editing != node.id {
             commitEdit(releasingFocus: false)
         }
         edit.begin(node)
@@ -2866,11 +2910,7 @@ struct OutlineView: View {
         // SwiftUI has already applied `edit.begin` by the time this runs inside
         // a transaction — and going through `async` there is precisely the gap
         // where no field is focused and iOS takes the keyboard down.
-        if let leftEmpty {
-            holdKeyboard(until: node.id, leavingEmpty: true) {
-                dropSentinels(leftEmpty)
-            }
-        } else if wasEditing, leavingNewRow {
+        if wasEditing, leavingNewRow {
             holdKeyboard(until: node.id, leavingEmpty: leavingEmpty)
         } else if wasEditing {
             focusedRow = node.id
@@ -3868,13 +3908,10 @@ struct OutlineRow: View {
                             editText = text.replacingOccurrences(of: "\n", with: "")
                             onSubmit()
                         }
-                        // Losing focus is what "tapped away" looks like:
-                        // another row, the capture field, or the keyboard's
-                        // dismiss. onDisappear cannot serve here — by the time
-                        // the field is torn down the commit has usually already
-                        // run and cleared the state it needs.
+                        // Losing focus doesn't end the edit; `keepTyping` says
+                        // what it does.
                         //
-                        // Only a true→false transition commits. The field is
+                        // Only a true→false transition counts. The field is
                         // born unfocused and gains focus a beat later, so
                         // reacting to the initial false would end the edit on
                         // the frame it began.

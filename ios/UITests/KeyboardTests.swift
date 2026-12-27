@@ -1,0 +1,121 @@
+import XCTest
+
+/// dev/features/outline.md: from the first tap on a row, the keyboard stays up
+/// through every edit until Done.
+@MainActor
+final class KeyboardTests: XCTestCase {
+    private var project: String?
+
+    override func tearDown() async throws {
+        if let project { try await LocalAPI.remove(project) }
+    }
+
+    func testTheKeyboardStaysUntilDone() async throws {
+        let name = "drive keys " + String(UUID().uuidString.prefix(6)).lowercased()
+        let project = try await LocalAPI.makeProject(name, tasks: ["One", "Two", "Three", "Four", "Five"])
+        self.project = project
+        var ids: [String: String] = [:]
+        for t in ["One", "Two", "Three", "Four", "Five"] {
+            ids[t] = try await LocalAPI.child(of: project, text: t)
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-countKeyboardDrops", "YES"]
+        app.launch()
+        app.buttons["Home"].tap()
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        try need(card.waitForExistence(timeout: 10), "Home doesn't show \"\(name)\". Check that the app reached the local Worker.")
+        card.tap()
+
+        let keyboard = app.keyboards.firstMatch
+        let counter = app.staticTexts["keyboard-drops"]
+        var seen = 0
+        var dropped: [String] = []
+        var covered: [String] = []
+        /// Does one thing, then says whether the keyboard left, even for a moment.
+        func step(_ what: String, _ act: () -> Void) async throws {
+            act()
+            try await Task.sleep(for: .milliseconds(700))
+            let now = Int(counter.label) ?? -1
+            let up = keyboard.exists && keyboard.frame.minY < app.frame.height
+            print("KEYS \(now == seen && up ? "stayed " : "DROPPED") \(what)\(up ? "" : ", and stayed down")")
+            if now != seen || !up { dropped.append(what) }
+            if up {
+                let row = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch.frame
+                let strip = app.buttons["Indent"].frame
+                if row.height < 10 || row.maxY > strip.minY {
+                    print("KEYS COVERED \(what): row \(Int(row.minY))…\(Int(row.maxY)), strip \(Int(strip.minY))")
+                    covered.append(what)
+                }
+            }
+            seen = now
+            if !up, app.buttons["Five"].exists {
+                app.buttons["Five"].tap()
+                try await Task.sleep(for: .milliseconds(700))
+                seen = Int(counter.label) ?? -1
+            }
+        }
+        func box(_ t: String) -> XCUIElement { app.buttons["checkbox \(ids[t]!)"] }
+
+        try need(app.buttons["Two"].waitForExistence(timeout: 5), "\"\(name)\" opened without its rows.")
+        app.buttons["Two"].tap()
+        try need(keyboard.waitForExistence(timeout: 5),
+            "No keyboard. Untick Device → Keyboard → Simulate Hardware Keyboard in Device Hub.")
+        try await Task.sleep(for: .milliseconds(700))
+        seen = Int(counter.label) ?? -1
+
+        try await step("typing") { app.press("x") }
+        try await step("tapping another row") { app.buttons["Three"].tap() }
+        try await step("Indent") { app.buttons["Indent"].tap() }
+        try await step("Outdent") { app.buttons["Outdent"].tap() }
+        try await step("Return on an existing row") { app.press("next") }
+        try await step("typing in the new row") { app.press("N", "e", "w") }
+        try await step("Return on a new row") { app.press("next") }
+        try await step("Indent on an empty new row") { app.buttons["Indent"].tap() }
+        try await step("leaving an empty new row for another") { app.buttons["Four"].tap() }
+        try await step("ticking another row") { box("One").tap() }
+        try await step("ticking the row being typed") { box("Four").tap() }
+        try await step("dragging another row") {
+            let from = box("Five").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .withOffset(CGVector(dx: -12, dy: 0))
+            let to = box("One").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.1))
+                .withOffset(CGVector(dx: -12, dy: 0))
+            from.press(forDuration: 0.6, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        try await step("scrolling") { app.swipeUp(velocity: .slow) }
+        try await step("deleting another row") { app.buttons["One"].fullSwipe(left: true, in: app) }
+        try await step("dragging the row being typed") {
+            let from = box("Four").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                .withOffset(CGVector(dx: -12, dy: 0))
+            let to = box("Five").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.1))
+                .withOffset(CGVector(dx: -12, dy: 0))
+            from.press(forDuration: 0.6, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        try await step("Backspace on an emptied row") { for _ in 0..<6 { app.press("delete") } }
+        try await step("Return on an existing row again") { app.press("next") }
+        try await step("Return on an empty new row") { app.press("next") }
+        try await step("Backspace on an empty new row") { app.press("delete") }
+        try await step("deleting the row being typed") {
+            app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1"))
+                .firstMatch.fullSwipe(left: true, in: app)
+        }
+
+        // Under Indent, so there is a parent to fold over it.
+        try await step("folding over the row being typed") {
+            app.press("next"); app.press("K", "i", "d")
+            app.buttons["Indent"].tap()
+            app.press("next")
+            app.buttons["Kid"].tap()
+            app.buttons["Collapse"].firstMatch.tap()
+        }
+
+        let up = keyboard.exists
+        app.buttons.matching(NSPredicate(format: "label == 'Done' AND NOT identifier BEGINSWITH 'checkbox'")).firstMatch.tap()
+        try await Task.sleep(for: .milliseconds(900))
+        try need(up && !keyboard.exists, "Done didn't put the keyboard down (or it was already down).")
+        try need(dropped.isEmpty, "The keyboard left during: \(dropped.joined(separator: "; ")).")
+        try need(covered.isEmpty, "The row being typed was covered after: \(covered.joined(separator: "; ")).")
+        print("✓ the keyboard stayed up through every edit until Done")
+    }
+}
