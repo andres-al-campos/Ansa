@@ -1,6 +1,6 @@
 # Outline a project
 
-Updated 2026-12-26 21:34, at 1.0.1.
+Updated 2026-12-26 23:41, at 1.0.1.
 
 Write a project's tasks and break them down until the leaves are small enough
 to do. Projects are the top-level rows; everything else nests under them.
@@ -23,7 +23,7 @@ to do. Projects are the top-level rows; everything else nests under them.
 - iOS: the row is the input; Return asks for another row
 - iOS: from the first tap on a row the keyboard stays up through every edit
   (switching rows, Return, indenting, ticking, dragging, deleting, folding)
-  until Done or leaving the screen. Return on an empty new row does nothing.
+  until Done, Return on an empty row, or leaving the screen.
   Backspace on an empty row removes it and steps to the row above
 - iOS: + with no row open adds to the end of the screen you're on; to add beside
   a row, tap it and press Return
@@ -49,7 +49,7 @@ Preconditions: `./build.sh web --no-auth` running.
   parent, presses Done, then +, and checks the new task lands at the end of the
   project and not under the parent, then that Return on a tapped row still adds
   beside it. ✗ against a build that kept the edited row as the plus's anchor.
-- `ios/build.sh drive keyboard` (~60s, simulator): 21 edits in one session,
+- `ios/build.sh drive keyboard` (~60s, simulator): 20 edits in one session,
   counting every time the keyboard starts to leave, blinks included. ✗ against
   a build that closed the keyboard whenever the open row went.
 
@@ -79,9 +79,10 @@ nothing.
   tuned by hand, so they change only together, by one factor. Dots and the tick
   sit dead centre; drawn sizes stay even, so they centre on whole pixels. The
   folded disc is 16px: 18 was heavier than the rings beside it. Applies *Set looks in the design system*.
-- 2026-12-26 21:34, 1.0.1. On iOS only Done, or leaving the screen, puts the keyboard down. Return and
-  Backspace on an empty row used to, as a way of saying you'd finished, and it
-  read as the keyboard dropping mid-edit. Applies none.
+- 2026-12-26 23:41, 1.0.1. On iOS the keyboard stays up through every edit, and Backspace on an
+  empty row steps to the row above. Return on an empty row still puts it down:
+  it is how you say you're finished. Making it do nothing was tried and undone,
+  since the screen only stuttered. Applies none.
 
 ## Gotchas
 

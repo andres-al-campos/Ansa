@@ -1,7 +1,7 @@
 import XCTest
 
 /// dev/features/outline.md: from the first tap on a row, the keyboard stays up
-/// through every edit until Done.
+/// through every edit until Done, or Return on an empty row.
 @MainActor
 final class KeyboardTests: XCTestCase {
     private var project: String?
@@ -94,12 +94,21 @@ final class KeyboardTests: XCTestCase {
         }
         try await step("Backspace on an emptied row") { for _ in 0..<6 { app.press("delete") } }
         try await step("Return on an existing row again") { app.press("next") }
-        try await step("Return on an empty new row") { app.press("next") }
         try await step("Backspace on an empty new row") { app.press("delete") }
         try await step("deleting the row being typed") {
             app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1"))
                 .firstMatch.fullSwipe(left: true, in: app)
         }
+
+        // Return on an empty row says you're finished, as Done does.
+        app.press("next")
+        try await Task.sleep(for: .milliseconds(700))
+        app.press("next")
+        try await Task.sleep(for: .milliseconds(900))
+        try need(!keyboard.exists, "Return on an empty new row didn't put the keyboard down. Check submitAdding in OutlineView.swift.")
+        app.buttons["Three"].tap()
+        try await Task.sleep(for: .milliseconds(900))
+        seen = Int(counter.label) ?? -1
 
         // Under Indent, so there is a parent to fold over it.
         try await step("folding over the row being typed") {

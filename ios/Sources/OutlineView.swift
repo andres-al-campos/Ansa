@@ -1051,8 +1051,7 @@ struct OutlineView: View {
                     // always — there is no longer an adding mode for it to
                     // branch on.
                     //
-                    // It is not also the way out: only Done puts the keyboard
-                    // down.
+                    // On an empty row it is the way out, the same as Done.
                     onSubmit: { submitAdding() },
                     onBackspaceEmpty: { removeEmptied(row.node.id) },
                     // No-ops behind the swipe. A gesture there could pick
@@ -1590,8 +1589,8 @@ struct OutlineView: View {
 
     /// End the session, filing whatever is in the open field.
     ///
-    /// The only way out while you stay on the screen: nothing else you do to the
-    /// rows puts the keyboard down. A half-typed row is saved, as blur saves it.
+    /// This and Return on an empty row are the only ways out while you stay on
+    /// the screen. A half-typed row is saved, as blur saves it.
     ///
     /// A glyph rather than the word "Done", to match the two indent buttons
     /// sharing the strip. `checkmark` and not `checkmark.circle.fill`, which is
@@ -2217,17 +2216,22 @@ struct OutlineView: View {
 
     /// Commit this row and open the next — what Return does, every time.
     ///
-    /// Except on an empty row, which has nothing to file: a new one stays open,
-    /// and a real task whose text was cleared goes to the trash, as Enter on an
-    /// empty row does on the web.
+    /// Except on an empty row, where it means you're finished: the keyboard goes
+    /// down, and a real task whose text was cleared goes to the trash, as Enter
+    /// on an empty row does on the web.
     ///
     /// The `sentinels.count > 1` fallback below is what makes Return work on a
     /// *tapped* row: `beginEdit` mounts no sentinels, so there is no waiting
     /// row to hop to and this commits and opens one the ordinary way.
     private func submitAdding() {
         guard !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            // A new row waits for its words: only Done ends the session.
-            if let id = edit.editing, !isSentinel(id) { removeEmptied(id) }
+            guard let id = edit.editing, !isSentinel(id) else { return stopAdding() }
+            // The edit ends before focus is cleared, so the blur that follows
+            // finds nothing to commit. Committing an empty row deletes it for
+            // good, not to the trash.
+            edit.endEdit(rememberAnchor: nil)
+            focusedRow = nil
+            delete(id)
             return
         }
         // The active sentinel becomes a real task, keeping its id. The waiting
@@ -2264,7 +2268,7 @@ struct OutlineView: View {
         mintSentinel(after: next.id, depth: depth, anchor: created)
     }
 
-    /// Backspace on an empty row, or Return on one that had text. Matches
+    /// Backspace on an empty row. Matches
     /// `deleteRow` in `src/Outliner.tsx`: the row goes to the trash, under the
     /// name it had, since the clearing was never committed. A new row was never
     /// in the tree, so it is only dropped.
@@ -2292,7 +2296,7 @@ struct OutlineView: View {
     /// Move the cursor to `next`, then do what takes the open row off screen.
     ///
     /// In that order because the keyboard stays up from the first tap on a row
-    /// until Done, and iOS takes it down the moment the field it is typing into
+    /// until you finish, and iOS takes it down the moment the field it is typing into
     /// goes. Anything that removes or hides the open row comes through here;
     /// ios/UITests/KeyboardTests.swift walks through them.
     private func leaveOpenRow(for next: Node, then go: @escaping () -> Void) {
