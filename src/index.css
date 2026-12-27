@@ -28,7 +28,8 @@
   --ink-ghost: #656e80;
   --brass: #9c6f28;
   --brass-ink: #7d5820;
-  --brass-soft: #f3e8d4;
+  /* --drop-fill as a solid, so what's selected matches what a drag lights. */
+  --brass-soft: #e5ddd0;
   /* A drag: the group it would join, and the place it was lifted from. */
   --drop-fill: rgba(156, 111, 40, 0.2);
   --drop-edge: rgba(156, 111, 40, 0.75);
