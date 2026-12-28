@@ -309,6 +309,17 @@ await drive('reorganize-steady', async (page, project) => {
   await page.mouse.up()
   await page.waitForTimeout(400)
   await expect((await order()) === 'Child E,After,Parent,Child A,Child B,Child C,Child D', `after moving Parent: ${await order()}`)
+
+  // The empty space under the list, well to the right: last, at the top level.
+  const a = await grab('Child A')
+  await page.mouse.move(a.x, a.y + 8, { steps: 3 })
+  await page.mouse.move(a.x + 120, (await mid('Child D', 1)) + 90, { steps: 6 })
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: `${OUT}/reorganize-end.png` })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  await expect((await order()) === 'Child E,After,Parent,Child B,Child C,Child D,Child A', `dropped under the list: ${await order()}`)
+  await expect((await indent(page, 'Child A')) === (await indent(page, 'Parent')), 'dropped under the list, Child A is not at the top level')
 })
 
 await drive('reorganize-keys', async (page, project) => {

@@ -84,6 +84,11 @@ final class ReorganizeTests: XCTestCase {
         try drag(app, porto, to: porto, at: 1.2, dx: -50, hold: 1.5)
         try await expect(["Trips", "Porto", "Faro", "Later"], in: project,
             "Sliding left at Porto's own bottom edge should put it after all of Trips. Check the lifted row in DropTarget.swift.")
+        // The empty space under the list, whatever the level.
+        let later = try await LocalAPI.child(of: project, text: "Later")
+        try drag(app, porto, to: later, at: 5, dx: 80, hold: 1.5)
+        try await expect(["Trips", "Faro", "Later", "Porto"], in: project,
+            "Dropped under the list, Porto should be its last task. Check the space past the last row in DropTarget.swift.")
         try drag(app, porto, to: lisbon, at: 0.5, hold: 1.5)
         try await expect(["Porto"], in: lisbon,
             "Porto dropped on childless Lisbon should be its child. Check dropTargetAt in DropTarget.swift.")

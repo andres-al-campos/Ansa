@@ -60,6 +60,9 @@ export interface RowHit {
  * to put it back untouched. Its edges are the gaps either side, so those are as
  * tall as any other. Anything under it is 'return' too, so cycles can't arise.
  *
+ * The empty space under the last row is the end of the list, whatever the lane:
+ * it is far too big a target to ask for a level in.
+ *
  * `hits` are the on-screen row boxes, measured by the caller: keeping the DOM
  * read outside means this function is pure.
  */
@@ -73,7 +76,14 @@ export function dropTargetAt(
 ): DropTarget | null {
   const lifted = (id: NodeId) => id === dragging || isAncestor(tree, dragging, id)
   const hit = hits.find((h) => clientY >= h.top && clientY <= h.bottom)
-  if (!hit) return null
+  if (!hit) {
+    const last = visible.at(-1)
+    const end = hits.find((h) => h.id === last?.id)
+    if (!last || !end || clientY <= end.bottom) return null
+    const anchor = visible.filter((v) => !lifted(v.id)).at(-1)
+    if (!anchor) return { id: dragging, mode: 'return' }
+    return { id: anchor.id, mode: 'after', depth: 0, line: { id: last.id, side: 'after', depth: 0 } }
+  }
   const at = visible.findIndex((v) => v.id === hit.id)
   if (at < 0) return null
   const rel = (clientY - hit.top) / hit.height

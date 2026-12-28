@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 21:29, at 1.0.1.
+Updated 2026-12-27 21:43, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -14,6 +14,7 @@ another branch, and reorder projects and pins.
   its first child. The greyed row's top and bottom edges are part of the gaps
   beside it. Dropping on a childless task's row goes inside it, and so
   does sliding right just under it
+- The empty space under the last task is the end of the list, at the top level
 - The group the task would join is boxed, out to the vertical line it hangs
   from, and a blue line marks where it lands, past the whole group when it
   leaves one. Over a childless task the box stays on the group around it and

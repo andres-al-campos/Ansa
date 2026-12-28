@@ -125,12 +125,24 @@ extension TreeOps {
     /// you started changes nothing. Its edges are the gaps either side, so those
     /// are as tall as any other. Anything under it is `return` too, so a cycle
     /// cannot arise.
+    ///
+    /// The empty space under the last row is the end of the list, whatever the
+    /// lane: it is far too big a target to ask for a level in.
     public static func dropTargetAt(
         lane: Int, y: Double, dragging: NodeId,
         tree: Tree, visible: [HitRow], boxes: [RowBox]
     ) -> DropTarget? {
         func lifted(_ id: NodeId) -> Bool { id == dragging || isAncestor(tree, dragging, id) }
-        guard let box = boxes.first(where: { y >= $0.top && y <= $0.bottom }) else { return nil }
+        guard let box = boxes.first(where: { y >= $0.top && y <= $0.bottom }) else {
+            guard let last = visible.last, let end = boxes.first(where: { $0.id == last.id }),
+                  y > end.bottom else { return nil }
+            guard let anchor = visible.last(where: { !lifted($0.id) }) else {
+                return DropTarget(id: dragging, mode: .return)
+            }
+            return DropTarget(
+                id: anchor.id, mode: .after, depth: 0,
+                line: DropLine(id: last.id, above: false, depth: 0))
+        }
         guard let at = visible.firstIndex(where: { $0.id == box.id }) else { return nil }
 
         let rel = box.height > 0 ? (y - box.top) / box.height : 0

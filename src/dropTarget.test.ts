@@ -81,10 +81,12 @@ test("the dragged row's edges are the gaps either side of it", () => {
   }
 })
 
-test('a pointer past the last row hits nothing', () => {
-  // Below every row box: no target rather than the nearest one, so releasing in
-  // empty space cancels instead of dropping somewhere arbitrary.
-  expect(at(1, 500)).toBeNull()
+test('the space under the last row is the end of the list, whatever the lane', () => {
+  for (const lane of [0, 1, 9])
+    expect(at(lane, 500, 'b')).toMatchObject({ mode: 'after', depth: 0, line: { id: 'c', side: 'after' } })
+  // Above the list, or with the last row scrolled out of sight, is still nothing.
+  expect(at(1, -5)).toBeNull()
+  expect(dropTargetAt(0, 80, 'a', tree, visible, hits.slice(0, 2))).toBeNull()
 })
 
 const look = (lane: number, y: number, dragging = 'c') =>
@@ -104,7 +106,7 @@ test('over a childless task the box stays on the group around it', () => {
 test('the ring and the line are where the drop lands', () => {
   for (const dragging of ['b', 'c'])
     for (const lane of [0, 1, 2])
-      for (let y = 1; y < 96; y += 2) {
+      for (let y = 1; y < 130; y += 2) {
         const target = at(lane, y, dragging)
         const lit = dropLook(target, dragging, tree, visible)
         if (!target || !lit) continue

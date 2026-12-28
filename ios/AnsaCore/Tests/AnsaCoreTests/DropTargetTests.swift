@@ -114,7 +114,7 @@ struct DropTargetTests {
     func drawnWhereItLands() {
         for dragging in ["b", "c"] {
             for lane in 0...2 {
-                for y in stride(from: 1.0, to: 96, by: 2) {
+                for y in stride(from: 1.0, to: 130, by: 2) {
                     guard let target = at(lane, y, dragging), let look = look(lane, y, dragging),
                           let line = target.line,
                           let op = TreeOps.dropOp(dropFixture(), dragging, target, scope: nil)
@@ -176,12 +176,18 @@ struct DropTargetTests {
         #expect(at(1, 30, "b") == at(0, 16, "b"))
     }
 
-    @Test("a touch past the last row hits nothing")
-    func pastTheEndIsNil() {
-        // Below every row box: no target rather than the nearest one, so
-        // releasing in empty space cancels instead of dropping somewhere
-        // arbitrary.
-        #expect(at(1, 500) == nil)
+    @Test("the space under the last row is the end of the list, whatever the lane")
+    func pastTheEndIsTheEnd() {
+        for lane in [0, 1, 9] {
+            #expect(at(lane, 500, "b")?.depth == 0)
+            #expect(at(lane, 500, "b")?.line == .init(id: "c", above: false, depth: 0))
+        }
+        // Above the list, or with the last row out of sight, is still nothing.
+        #expect(at(1, -5) == nil)
+        #expect(
+            TreeOps.dropTargetAt(
+                lane: 0, y: 80, dragging: "a", tree: dropFixture(), visible: visible,
+                boxes: Array(boxes.prefix(2))) == nil)
     }
 }
 
