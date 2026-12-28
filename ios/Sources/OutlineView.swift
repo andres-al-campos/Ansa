@@ -1064,7 +1064,8 @@ struct OutlineView: View {
                     guides: AnyView(
                         guideSegments(
                             for: row.node.id, in: rows(of: scope),
-                            lit: drop?.leaf == false ? drop?.parent : nil)),
+                            lit: drop?.leaf == false ? drop?.parent : nil,
+                            box: looks[row.node.id]?.box)),
                     screenWidth: slabWidth)
                     // The row owns its vertical spacing, and `List`'s own
                     // row insets are zeroed below, so the row frame *is* the
@@ -2519,13 +2520,14 @@ struct OutlineView: View {
     /// How each row looks during the drag, by id. Empty when nothing is carried.
     private func dragLooks(_ drop: TreeOps.DropLook?) -> [NodeId: DragLook] {
         guard let id = drag.dragging else { return [:] }
-        let left = drop?.depth.flatMap { $0 > 0 ? OutlineRow.guideX($0 - 1) : nil }
         var looks: [NodeId: DragLook] = [:]
         for (i, row) in hitRows.enumerated() {
-            var look = DragLook(lifted: row.id == id, back: drag.target?.mode == .return)
+            var look = DragLook(live: true, lifted: row.id == id, back: drag.target?.mode == .return)
             if let drop, drop.rows.contains(i) {
                 look.box = .init(
-                    first: i == drop.rows.lowerBound, last: i == drop.rows.upperBound, left: left ?? 5)
+                    id: drop.depth.map { _ in hitRows[drop.rows.lowerBound].id },
+                    first: i == drop.rows.lowerBound, last: i == drop.rows.upperBound,
+                    guide: drop.depth.flatMap { $0 > 0 ? $0 - 1 : nil })
                 look.isParent = drop.parent == row.id
                 look.isLeaf = look.isParent && drop.leaf
             }
@@ -2550,7 +2552,8 @@ struct OutlineView: View {
     ///   instead of the other screen's — the two scopes have different depths,
     ///   and a guide is a statement about the list it is drawn in.
     @ViewBuilder private func guideSegments(
-        for id: NodeId, in rows: [(node: Node, depth: Int)], lit: NodeId?
+        for id: NodeId, in rows: [(node: Node, depth: Int)], lit: NodeId?,
+        box: DragLook.Box?
     ) -> some View {
         if let i = rows.firstIndex(where: { $0.node.id == id }) {
             let all = TreeOps.guides(rows.map { .init(id: $0.node.id, depth: $0.depth) })
@@ -2577,6 +2580,21 @@ struct OutlineView: View {
                         .fill(Color.primary.opacity(guide.parent == lit ? 0.26 : 0.12))
                         .animation(.easeOut(duration: 0.15), value: guide.parent == lit)
                         .frame(width: 1.5, height: h)
+                        // The box's outline runs down this one and covers it.
+                        // Only past the rounded corners does the guide show.
+                        .opacity(box?.guide == guide.depth ? 0 : 1)
+                        .animation(
+                            DropPalette.light(box?.guide == guide.depth),
+                            value: box?.guide == guide.depth)
+                        .overlay {
+                            if let box, box.guide == guide.depth {
+                                VStack(spacing: 0) {
+                                    Color.primary.opacity(box.first ? 0.12 : 0).frame(height: 3)
+                                    Spacer(minLength: 0)
+                                    Color.primary.opacity(box.last ? 0.12 : 0).frame(height: 3)
+                                }
+                            }
+                        }
                         .offset(x: OutlineRow.guideX(guide.depth))
                 }
             }
@@ -3260,7 +3278,7 @@ private struct ScopeTitle: View {
                             .strokeBorder(DropPalette.groupEdge, lineWidth: 1))
             }
         }
-        .animation(.easeOut(duration: 0.12), value: lit)
+        .animation(DropPalette.light(lit), value: lit)
         // The whole box, not just the name: the same rectangle the drop
         // target is, so a short title is still easy to hit.
         .contentShape(Rectangle())
@@ -3829,9 +3847,6 @@ private struct Bullet: View {
     let collapsed: Bool
     /// The task a drop would go under: the app icon's gold ring.
     var lit = false
-    private var mark: AnyShapeStyle {
-        lit ? AnyShapeStyle(DropPalette.nest) : AnyShapeStyle(.secondary)
-    }
 
     /// How far the marks grow with the text, at most. Both sit in 32pt columns
     /// that stay put — the depth guides and the drag's indent steps are
@@ -3844,29 +3859,27 @@ private struct Bullet: View {
 
     var body: some View {
         ZStack {
-            if hasChildren {
-                if collapsed {
-                    // The disc is now the only thing saying children are hidden
-                    // here — both the chevron and the count came off the row.
-                    Circle()
-                        .fill(mark)
-                        .frame(width: 18 * k, height: 18 * k)
-                } else {
-                    Circle()
-                        .strokeBorder(mark, lineWidth: 2 * k)
-                        .frame(width: 18 * k, height: 18 * k)
-                }
-            } else if lit {
-                // A childless task has no ring of its own to turn gold.
-                Circle()
-                    .strokeBorder(mark, lineWidth: 2 * k)
-                    .frame(width: 18 * k, height: 18 * k)
-            }
+            if hasChildren { surround(.secondary) }
+            // Over the grey one, so it can fade. A childless task has no ring of
+            // its own, and gets one for as long as it's lit.
+            surround(DropPalette.nest)
+                .opacity(lit ? 1 : 0)
+                .animation(DropPalette.light(lit), value: lit)
             Circle()
                 .fill(.primary)
                 .frame(width: 6 * k, height: 6 * k)
         }
         .frame(width: 18 * k, height: 18 * k)
+    }
+
+    /// A ring, or a disc when children are hidden here: the only thing that says
+    /// so, since both the chevron and the count came off the row.
+    @ViewBuilder private func surround(_ style: some ShapeStyle) -> some View {
+        if hasChildren, collapsed {
+            Circle().fill(style).frame(width: 18 * k, height: 18 * k)
+        } else {
+            Circle().strokeBorder(style, lineWidth: 2 * k).frame(width: 18 * k, height: 18 * k)
+        }
     }
 }
 

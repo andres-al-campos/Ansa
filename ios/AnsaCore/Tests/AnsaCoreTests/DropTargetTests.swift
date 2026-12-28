@@ -45,16 +45,16 @@ struct DropTargetTests {
     @Test("the middle of a row nests into it")
     func middleNests() {
         // Row `a` spans 0–32, so its centre is 16.
-        #expect(at(100, 16)?.mode == .into)
-        #expect(at(100, 16)?.id == "a")
+        #expect(at(1, 16)?.mode == .into)
+        #expect(at(1, 16)?.id == "a")
     }
 
     @Test("the top and bottom of a row are insertion gaps, not nests")
     func edgesAreGaps() {
         // Above the middle band of `b` (32–64): the gap between `a` and `b`.
-        #expect(at(100, 34)?.mode == .after)
+        #expect(at(1, 34)?.mode == .after)
         // Below it: the gap between `b` and `c`.
-        #expect(at(100, 62)?.mode == .after)
+        #expect(at(1, 62)?.mode == .after)
     }
 
     @Test("nesting owns the middle half of a row")
@@ -67,11 +67,11 @@ struct DropTargetTests {
         // and leaves nesting the narrowest of the three.
         //
         // Row `b` spans 32–64, so its quarters fall at 40 and 56.
-        #expect(at(100, 38)?.mode == .after)  // top quarter: the gap above
-        #expect(at(100, 42)?.mode == .into)  // just inside the middle
-        #expect(at(100, 48)?.mode == .into)  // dead centre
-        #expect(at(100, 54)?.mode == .into)  // still the middle
-        #expect(at(100, 58)?.mode == .after)  // bottom quarter: the gap below
+        #expect(at(1, 38)?.mode == .after)  // top quarter: the gap above
+        #expect(at(1, 42)?.mode == .into)  // just inside the middle
+        #expect(at(1, 48)?.mode == .into)  // dead centre
+        #expect(at(1, 54)?.mode == .into)  // still the middle
+        #expect(at(1, 58)?.mode == .after)  // bottom quarter: the gap below
     }
 
     @Test("the dragged row's own slot offers to put it back")
@@ -79,21 +79,21 @@ struct DropTargetTests {
         // Releasing on the slim slot the lifted row still holds is a no-op
         // return, never a move — the one target that must not be confused
         // with a real drop.
-        #expect(at(100, 80, "c") == TreeOps.DropTarget(id: "c", mode: .return))
+        #expect(at(1, 80, "c") == TreeOps.DropTarget(id: "c", mode: .return))
     }
 
     @Test("a row is never nested into its own descendant")
     func noCycles() {
         // The children stay on screen and travel with the row, so hovering one
         // means putting the row back, never a cycle.
-        #expect(at(100, 48, "a") == TreeOps.DropTarget(id: "a", mode: .return))
+        #expect(at(1, 48, "a") == TreeOps.DropTarget(id: "a", mode: .return))
     }
 
     @Test("one gap draws one line, whichever row the finger is on")
     func oneLinePerGap() {
         #expect(at(0, 30)?.line == at(0, 34)?.line)
-        #expect(at(100, 16)?.line == .init(id: "a", above: false, depth: 1))
-        #expect(at(100, 2)?.line?.above == true)
+        #expect(at(1, 16)?.line == .init(id: "a", above: false, depth: 1))
+        #expect(at(1, 2)?.line?.above == true)
     }
 
     @Test("the box holds the new siblings, and one task gets the ring")
@@ -137,10 +137,23 @@ struct DropTargetTests {
     @Test("the lane picks the level in a gap")
     func lanePicksDepth() {
         // Below `b`: 0 outdents to the root list, 1 is beside `b`, and deeper
-        // stops there. Going inside childless `b` is a drop onto its row.
+        // goes inside it, exactly as a drop onto its row does.
         #expect(at(0, 62)?.depth == 0)
         #expect(at(1, 62)?.depth == 1)
-        #expect(at(9, 62)?.depth == 1)
+        #expect(at(2, 62) == at(1, 48))
+        #expect(at(2, 62)?.mode == .into)
+    }
+
+    @Test("under a folded task the gap is never inside it")
+    func foldedGapIsBeside() {
+        var shut = dropFixture()
+        shut[0].collapsed = true
+        let rows = visible.filter { $0.id != "b" }
+        let target = TreeOps.dropTargetAt(
+            lane: 9, y: 30, dragging: "c", tree: shut, visible: rows,
+            boxes: TreeOps.rowBoxes(rows, rowHeight: 32))
+        #expect(target?.mode == .after)
+        #expect(target?.depth == 0)
     }
 
     @Test("under an open task the gap is its first child, whatever the lane")
@@ -150,8 +163,8 @@ struct DropTargetTests {
 
     @Test("a parent whose only child is the row in flight counts as childless")
     func liftedChildDoesNotCount() {
-        #expect(at(9, 30, "b")?.depth == 0)
-        #expect(at(9, 30, "b")?.id == "a")
+        #expect(at(0, 30, "b")?.depth == 0)
+        #expect(at(1, 30, "b") == at(0, 16, "b"))
     }
 
     @Test("a touch past the last row hits nothing")
@@ -159,7 +172,7 @@ struct DropTargetTests {
         // Below every row box: no target rather than the nearest one, so
         // releasing in empty space cancels instead of dropping somewhere
         // arbitrary.
-        #expect(at(100, 500) == nil)
+        #expect(at(1, 500) == nil)
     }
 }
 

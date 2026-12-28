@@ -318,8 +318,7 @@ extension TreeOps {
 
     /// The level a drop in a gap lands at: the lane, but never deeper than
     /// beside the row above. Under an open task's own row there is one answer
-    /// whatever the lane, its first child. Going inside a childless or folded
-    /// task is a drop onto its row, never into a gap.
+    /// whatever the lane, its first child.
     ///
     /// There is no floor at the row *below* the gap: a shallower drop lands
     /// after the ancestor at that level, so a row can outdent in place.

@@ -119,7 +119,7 @@ extension TreeOps {
     /// Resolve a touch point to a drop target: which row, and which of its three
     /// bands. The middle half nests into it, as its first child. The top and
     /// bottom quarters are the gaps above and below, where `lane` (see `laneAt`)
-    /// picks the level.
+    /// picks the level, from inside the row above out to the top.
     ///
     /// Hovering the lifted row or anything under it gives `return`, so releasing
     /// where you started changes nothing, and a cycle cannot arise.
@@ -133,12 +133,15 @@ extension TreeOps {
         guard let at = visible.firstIndex(where: { $0.id == box.id }) else { return nil }
 
         let rel = box.height > 0 ? (y - box.top) / box.height : 0
-        if rel >= nestBand && rel <= 1 - nestBand {
-            let folded = byId(tree, box.id)?.collapsed == true && !childrenOf(tree, box.id).isEmpty
-            return DropTarget(
-                id: box.id, mode: .into,
-                line: folded ? nil : DropLine(id: box.id, above: false, depth: visible[at].depth + 1))
+        func folded(_ id: NodeId) -> Bool {
+            byId(tree, id)?.collapsed == true && !childrenOf(tree, id).isEmpty
         }
+        func into(_ row: HitRow) -> DropTarget {
+            DropTarget(
+                id: row.id, mode: .into,
+                line: folded(row.id) ? nil : DropLine(id: row.id, above: false, depth: row.depth + 1))
+        }
+        if rel >= nestBand && rel <= 1 - nestBand { return into(visible[at]) }
 
         // A gap. The lifted row is still in `visible`; skip past it when naming
         // the rows either side, or its old level would wrongly bound the drop.
@@ -152,6 +155,9 @@ extension TreeOps {
         }
         let above = rest[below - 1]
         let open = below < rest.count && rest[below].depth > above.depth
+        // A lane right of a childless task, under it, is inside it, as its row
+        // is. Not a folded one: the drop would vanish into rows not showing.
+        if !open, lane > above.depth, !folded(above.id) { return into(above) }
         let depth = depthAtGap(lane: lane, aboveDepth: above.depth, aboveOpen: open)
         // The line goes where the row lands, which for a shallower level is past
         // the whole subtree this gap is in the middle of.

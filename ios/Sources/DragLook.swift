@@ -7,12 +7,17 @@ import SwiftUI
 
 /// How one row looks while something is being dragged.
 struct DragLook: Equatable {
+    /// Whether a drag is on. Off, every light is gone at once: the rows have just
+    /// moved, and a box fading out would be fading over the wrong ones.
+    var live = false
     /// A row's place in the box around the group the drop would join.
     struct Box: Equatable {
+        /// Which group it's around, so moving to another fades between two.
+        let id: NodeId?
         let first: Bool
         let last: Bool
-        /// The box's left edge: the guide its parent hangs from.
-        let left: CGFloat
+        /// The level of the guide its left edge runs down; nil at the top level.
+        let guide: Int?
     }
     var box: Box?
     /// The task the drop goes under. It wears the app icon's gold ring.
@@ -32,6 +37,10 @@ struct DragGround: View {
     let depth: Int
 
     var body: some View {
+        if look.live { lights.transition(.identity) }
+    }
+
+    private var lights: some View {
         ZStack {
             if let box = look.box {
                 let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -42,25 +51,41 @@ struct DragGround: View {
                     .padding(.top, box.first ? 0 : -16)
                     .padding(.bottom, box.last ? 0 : -16)
                     .clipShape(Rectangle())
-                    .padding(.leading, box.left)
+                    .padding(.leading, box.guide.map(OutlineRow.guideX) ?? 5)
                     .padding(.trailing, 5)
+                    .modifier(Light())
+                    .id(box.id)
             }
-            if let fill {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(fill)
-                    .padding(.vertical, 2)
-                    .padding(.leading, depth == 0 ? 8 : OutlineRow.guideX(depth - 1))
-                    .padding(.trailing, 8)
+            if look.isLeaf { row(DropPalette.leaf).modifier(Light()) }
+            if look.lifted {
+                row(look.box != nil ? DropPalette.liftedLit
+                    : look.back ? DropPalette.liftedBack : DropPalette.lifted)
             }
+        }
+        .animation(DropPalette.light(look.box != nil), value: look)
+    }
+
+    /// Fades in when it appears and out when it goes. The way in is done by hand:
+    /// a List draws an insertion into a row's background with no transition.
+    private struct Light: ViewModifier {
+        @State private var on = false
+
+        func body(content: Content) -> some View {
+            content
+                .opacity(on ? 1 : 0)
+                .onAppear { withAnimation(DropPalette.lightIn) { on = true } }
+                .transition(.asymmetric(
+                    insertion: .identity, removal: .opacity.animation(DropPalette.lightOut)))
         }
     }
 
-    private var fill: Color? {
-        if look.lifted {
-            return look.box != nil ? DropPalette.liftedLit
-                : look.back ? DropPalette.liftedBack : DropPalette.lifted
-        }
-        return look.isLeaf ? DropPalette.leaf : nil
+    /// One row's own light, from the guide it hangs from.
+    private func row(_ fill: Color) -> some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(fill)
+            .padding(.vertical, 2)
+            .padding(.leading, depth == 0 ? 8 : OutlineRow.guideX(depth - 1))
+            .padding(.trailing, 8)
     }
 }
 

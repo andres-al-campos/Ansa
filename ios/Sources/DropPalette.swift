@@ -18,7 +18,17 @@ enum DropPalette {
     static let group = nest.opacity(0.14)
     /// The childless task a drop would go under: the web's `--drop-row`.
     static let leaf = nest.opacity(0.22)
-    static let groupEdge = nest.opacity(0.75)
+    /// Solid, so it covers the guide it runs down.
+    static let groupEdge = Color(
+        light: Color(red: 0.709, green: 0.576, blue: 0.368),
+        dark: Color(red: 0.620, green: 0.482, blue: 0.271))
+
+    /// How every light in a drag comes and goes: the web's `--light-in` and
+    /// `--light-out`. In starts slowly, so a task the finger only passes barely
+    /// lights. Out is longer, so leaving is the quieter half.
+    static let lightIn = Animation.timingCurve(0.4, 0, 0.6, 1, duration: 0.14)
+    static let lightOut = Animation.easeOut(duration: 0.22)
+    static func light(_ on: Bool) -> Animation { on ? lightIn : lightOut }
 
     /// The old place, the same while it's about to be put back, and the same
     /// inside a lit group. The last is picked, not blended: grey over the gold
