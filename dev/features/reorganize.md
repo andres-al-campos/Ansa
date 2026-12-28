@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 20:57, at 1.0.1.
+Updated 2026-12-27 21:03, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -14,17 +14,18 @@ another branch, and reorder projects and pins.
   its first child. Dropping on a childless task's row goes inside it, and so
   does sliding right just under it
 - The group the task would join is boxed, out to the vertical line it hangs
-  from, and a
-  blue line marks where it lands, past the whole group when it leaves one. Over
-  a childless task the box stays on the group around it and only that row
-  lights, so dragging down a list doesn't blink
+  from, and a blue line marks where it lands, past the whole group when it
+  leaves one. Over a childless task the box stays on the group around it and
+  only that row lights, so dragging down a list doesn't blink
+- The box, ring and row light fade in and out, starting at once; the blue line
+  and the card keep up with the pointer. A drop clears the box and row light
 - One gold ring, on the task it would go under, or a gold project title
 - The dragged task stays in place, greyed and folded; dropping it there cancels
 - Holding over a folded task opens it
 - The carried card rides just right of the pointer or finger, clear of the
   line's dot. On iOS it rises above the finger near the right edge
 - Web keys: ⌥↑ / ⌥↓ reorder within siblings while editing; Tab / Shift+Tab
-- iOS drag with indent steps, and edge scrolling during a drag
+- iOS: edge scrolling during a drag
 - Web: drag Home cards, sidebar projects and pins to reorder them (unverified on iOS)
 
 ## How to get to it
@@ -41,7 +42,8 @@ Preconditions: `./build.sh web --no-auth` running.
   checks which rows light and grey, that dropping on the old place moves
   nothing, and that holding over a folded task opens it.
 - `npm run drive -- reorganize-steady`: drags past childless tasks and checks
-  the box never changes and one ring shows, then leaves a group by sliding left,
+  the box never changes and one ring shows, slides right to go inside one,
+  then leaves a group by sliding left,
   and carries a group, which folds and opens again where it lands.
 - `npm run drive -- reorganize-keys`: ⌥↑ moves Child B above Child A,
   Shift+Tab outdents it, and both survive a reload.
