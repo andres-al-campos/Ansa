@@ -73,6 +73,14 @@ test('under an open task the gap is its first child, whatever the lane', () => {
   for (const lane of [0, 1, 9]) expect(at(lane, 34)?.depth).toBe(1)
 })
 
+test("the dragged row's edges are the gaps either side of it", () => {
+  for (const lane of [0, 1, 2]) {
+    expect(at(lane, 34, 'b')).toEqual(at(lane, 30, 'b'))
+    expect(at(lane, 62, 'b')).toEqual(at(lane, 66, 'b'))
+    expect(at(lane, 48, 'b')?.mode).toBe('return')
+  }
+})
+
 test('a pointer past the last row hits nothing', () => {
   // Below every row box: no target rather than the nearest one, so releasing in
   // empty space cancels instead of dropping somewhere arbitrary.

@@ -161,6 +161,15 @@ struct DropTargetTests {
         for lane in [0, 1, 9] { #expect(at(lane, 34)?.depth == 1) }
     }
 
+    @Test("the dragged row's edges are the gaps either side of it")
+    func liftedEdgesAreGaps() {
+        for lane in 0...2 {
+            #expect(at(lane, 34, "b") == at(lane, 30, "b"))
+            #expect(at(lane, 62, "b") == at(lane, 66, "b"))
+            #expect(at(lane, 48, "b")?.mode == .return)
+        }
+    }
+
     @Test("a parent whose only child is the row in flight counts as childless")
     func liftedChildDoesNotCount() {
         #expect(at(0, 30, "b")?.depth == 0)

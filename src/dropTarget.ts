@@ -56,8 +56,9 @@ export interface RowHit {
  * the level, so one gap can mean inside the row above, beside it, or beside any
  * of the tasks that one is under.
  *
- * Hovering the lifted item's own slot returns 'return' — drop there to put it
- * back untouched. So does hovering anything under it, so cycles can't arise.
+ * Hovering the middle of the lifted item's own slot returns 'return': drop there
+ * to put it back untouched. Its edges are the gaps either side, so those are as
+ * tall as any other. Anything under it is 'return' too, so cycles can't arise.
  *
  * `hits` are the on-screen row boxes, measured by the caller: keeping the DOM
  * read outside means this function is pure.
@@ -73,7 +74,6 @@ export function dropTargetAt(
   const lifted = (id: NodeId) => id === dragging || isAncestor(tree, dragging, id)
   const hit = hits.find((h) => clientY >= h.top && clientY <= h.bottom)
   if (!hit) return null
-  if (lifted(hit.id)) return { id: dragging, mode: 'return' }
   const at = visible.findIndex((v) => v.id === hit.id)
   if (at < 0) return null
   const rel = (clientY - hit.top) / hit.height
@@ -82,18 +82,22 @@ export function dropTargetAt(
     folded(id)
       ? { id, mode: 'into' }
       : { id, mode: 'into', line: { id, side: 'after', depth: depth + 1 } }
-  if (rel >= 0.25 && rel <= 0.75) return into(visible[at])
+  const middle = rel >= 0.25 && rel <= 0.75
+  const back: DropTarget = { id: dragging, mode: 'return' }
+  if (lifted(hit.id) && (middle || hit.id !== dragging)) return back
+  if (middle) return into(visible[at])
 
   // A gap. The lifted item is still in `visible`; skip past it when naming the
   // rows either side, or its old level would wrongly bound the drop.
-  const rest = visible.filter((v) => !lifted(v.id))
-  const below = rest.findIndex((v) => v.id === hit.id) + (rel < 0.25 ? 0 : 1)
-  const above = rest[below - 1]
+  const gap = rel < 0.25 ? at : at + 1
+  const above = visible.slice(0, gap).filter((v) => !lifted(v.id)).at(-1)
+  const below = visible.slice(gap).find((v) => !lifted(v.id))
   if (!above) {
-    const { id } = rest[0]
+    if (!below) return back
+    const { id } = below
     return { id, mode: 'before', depth: 0, line: { id, side: 'before', depth: 0 } }
   }
-  const open = below < rest.length && rest[below].depth > above.depth
+  const open = !!below && below.depth > above.depth
   // A lane right of a childless task, under it, is inside it, as its row is.
   // Not a folded one: the drop would vanish into rows that aren't showing.
   if (!open && lane > above.depth && !folded(above.id)) return into(above)

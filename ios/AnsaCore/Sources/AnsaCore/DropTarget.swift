@@ -121,15 +121,16 @@ extension TreeOps {
     /// bottom quarters are the gaps above and below, where `lane` (see `laneAt`)
     /// picks the level, from inside the row above out to the top.
     ///
-    /// Hovering the lifted row or anything under it gives `return`, so releasing
-    /// where you started changes nothing, and a cycle cannot arise.
+    /// Hovering the middle of the lifted row gives `return`, so releasing where
+    /// you started changes nothing. Its edges are the gaps either side, so those
+    /// are as tall as any other. Anything under it is `return` too, so a cycle
+    /// cannot arise.
     public static func dropTargetAt(
         lane: Int, y: Double, dragging: NodeId,
         tree: Tree, visible: [HitRow], boxes: [RowBox]
     ) -> DropTarget? {
         func lifted(_ id: NodeId) -> Bool { id == dragging || isAncestor(tree, dragging, id) }
         guard let box = boxes.first(where: { y >= $0.top && y <= $0.bottom }) else { return nil }
-        if lifted(box.id) { return DropTarget(id: dragging, mode: .return) }
         guard let at = visible.firstIndex(where: { $0.id == box.id }) else { return nil }
 
         let rel = box.height > 0 ? (y - box.top) / box.height : 0
@@ -141,20 +142,22 @@ extension TreeOps {
                 id: row.id, mode: .into,
                 line: folded(row.id) ? nil : DropLine(id: row.id, above: false, depth: row.depth + 1))
         }
-        if rel >= nestBand && rel <= 1 - nestBand { return into(visible[at]) }
+        let middle = rel >= nestBand && rel <= 1 - nestBand
+        let back = DropTarget(id: dragging, mode: .return)
+        if lifted(box.id), middle || box.id != dragging { return back }
+        if middle { return into(visible[at]) }
 
         // A gap. The lifted row is still in `visible`; skip past it when naming
         // the rows either side, or its old level would wrongly bound the drop.
-        let rest = visible.filter { !lifted($0.id) }
-        guard let hit = rest.firstIndex(where: { $0.id == box.id }) else { return nil }
-        let below = rel < nestBand ? hit : hit + 1
-        guard below > 0 else {
+        let gap = rel < nestBand ? at : at + 1
+        let below = visible[gap...].first { !lifted($0.id) }
+        guard let above = visible[..<gap].last(where: { !lifted($0.id) }) else {
+            guard let below else { return back }
             return DropTarget(
-                id: rest[0].id, mode: .before, depth: 0,
-                line: DropLine(id: rest[0].id, above: true, depth: 0))
+                id: below.id, mode: .before, depth: 0,
+                line: DropLine(id: below.id, above: true, depth: 0))
         }
-        let above = rest[below - 1]
-        let open = below < rest.count && rest[below].depth > above.depth
+        let open = below.map { $0.depth > above.depth } ?? false
         // A lane right of a childless task, under it, is inside it, as its row
         // is. Not a folded one: the drop would vanish into rows not showing.
         if !open, lane > above.depth, !folded(above.id) { return into(above) }

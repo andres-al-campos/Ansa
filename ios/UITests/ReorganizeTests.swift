@@ -80,10 +80,14 @@ final class ReorganizeTests: XCTestCase {
         try drag(app, faro, to: lisbon, at: 0.95, dx: -50, hold: 1.5)
         try await expect(["Trips", "Faro", "Later"], in: project,
             "Sliding left under Lisbon should put Faro after all of Trips. Check laneAt in TreeMoves.swift.")
+        // Its own bottom edge is a gap: slid left there, it leaves the group.
+        try drag(app, porto, to: porto, at: 1.2, dx: -50, hold: 1.5)
+        try await expect(["Trips", "Porto", "Faro", "Later"], in: project,
+            "Sliding left at Porto's own bottom edge should put it after all of Trips. Check the lifted row in DropTarget.swift.")
         try drag(app, porto, to: lisbon, at: 0.5, hold: 1.5)
         try await expect(["Porto"], in: lisbon,
             "Porto dropped on childless Lisbon should be its child. Check dropTargetAt in DropTarget.swift.")
-        print("✓ sliding left leaves the group; dropping on a childless task goes inside it")
+        print("✓ sliding left leaves the group, from its own edge too; dropping on a childless task goes inside it")
     }
 
     /// The Worker's order for `parent`, once it is `want` or five seconds pass.

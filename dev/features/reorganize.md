@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 21:03, at 1.0.1.
+Updated 2026-12-27 21:29, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -11,7 +11,8 @@ another branch, and reorder projects and pins.
   (before), the middle (into, as first child) or the bottom quarter (after)
 - In a gap, the space between two vertical lines is a level: slide left past a
   group's line to leave that group. The first gap inside an open task is always
-  its first child. Dropping on a childless task's row goes inside it, and so
+  its first child. The greyed row's top and bottom edges are part of the gaps
+  beside it. Dropping on a childless task's row goes inside it, and so
   does sliding right just under it
 - The group the task would join is boxed, out to the vertical line it hangs
   from, and a blue line marks where it lands, past the whole group when it
@@ -20,7 +21,8 @@ another branch, and reorder projects and pins.
 - The box, ring and row light fade in and out, starting at once; the blue line
   and the card keep up with the pointer. A drop clears the box and row light
 - One gold ring, on the task it would go under, or a gold project title
-- The dragged task stays in place, greyed and folded; dropping it there cancels
+- The dragged task stays in place, greyed and folded; dropping it on its middle
+  cancels
 - Holding over a folded task opens it
 - The carried card rides just right of the pointer or finger, clear of the
   line's dot. On iOS it rises above the finger near the right edge
