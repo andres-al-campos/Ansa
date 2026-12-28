@@ -124,7 +124,7 @@ struct SearchPage: View {
         let binned = trash.filter { !TreeOps.matchRanges($0.text, query).isEmpty }.count
         if found.here.isEmpty && found.elsewhere.isEmpty {
             Text("Nothing matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .modifier(EndMark(on: true, end: $end))
                 .listRowInsets(EdgeInsets(top: Space.inner, leading: Space.gutter, bottom: Space.inner, trailing: Space.gutter))
                 .listRowBackground(Color.clear)
@@ -154,7 +154,7 @@ struct SearchPage: View {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 .frame(minHeight: Space.tap)
                 .contentShape(Rectangle())
             }
@@ -280,14 +280,14 @@ private struct PlaceRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     name
                         .font(.body.weight(.medium))
-                        .foregroundStyle(finished || struck ? .secondary : .primary)
+                        .foregroundStyle(finished || struck ? Color.quiet : .primary)
                         .strikethrough(struck)
                         // Two lines for a match, so the matched word is not
                         // cut off the end of a long task.
                         .lineLimit(struck || matched || typeSize.isAccessibilitySize ? 2 : 1)
                     Text(trail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)

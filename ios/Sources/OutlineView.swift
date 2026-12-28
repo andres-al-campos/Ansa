@@ -3108,7 +3108,7 @@ private struct ScopeProgress: View {
                 // 4.5:1 text this size needs. It is Apple's tint for
                 // decoration, and this is a figure meant to be read.
                 .foregroundStyle(
-                    complete ? AnyShapeStyle(Color.done) : AnyShapeStyle(.secondary))
+                    complete ? AnyShapeStyle(Color.done) : AnyShapeStyle(Color.quiet))
                 .monospacedDigit()
                 .contentTransition(.numericText())
         }
@@ -3236,12 +3236,12 @@ private struct ScopeTitle: View {
                 // under about 10pt the two chevrons close into one diamond.
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             }
         }
         .font(.title3.weight(.semibold))
         .foregroundStyle(
-            lit ? AnyShapeStyle(DropPalette.nest) : AnyShapeStyle(.primary))
+            lit ? AnyShapeStyle(DropPalette.nestText) : AnyShapeStyle(.primary))
         // As wide as the bar allows. A drop on the header is easy to miss when
         // the target is only as wide as the name — "Fds" lit up is a thumbnail
         // — and a target that changes size with the title is one you have to
@@ -3319,7 +3319,7 @@ private struct SyncBanner: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.quiet)
         .padding(.leading, OutlineRow.columnLeft)
         .padding(.trailing, OutlineRow.railInset)
         .padding(.vertical, Space.row)
@@ -3717,7 +3717,7 @@ struct OutlineRow: View {
                     Button(action: { if !justSwiped { onBeginEdit() } }) {
                         Text(node.text)
                             .strikethrough(node.done)
-                            .foregroundStyle(node.done ? .secondary : .primary)
+                            .foregroundStyle(node.done ? Color.quiet : .primary)
                             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -4125,10 +4125,10 @@ private struct ProjectGrid: View {
                             HStack(spacing: 6) {
                                 Text("Trash")
                                     .font(.body.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.quiet)
                                 Spacer(minLength: 8)
                                 Image(systemName: "trash")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.quiet)
                             }
                             // One line where a project row has two, so the shared
                             // minimum is what gives this row its height.
@@ -4273,7 +4273,7 @@ struct SectionHeader: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(open != nil)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.quiet)
         .textCase(nil)
         .font(.subheadline.weight(.semibold))
         // The page's own grey, out past the insets to the header's full span.
@@ -4456,7 +4456,7 @@ private struct PinnedTaskRow: View {
                     // about 1.8:1 against the list.
                     Text(projectName)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                         .lineLimit(1)
                 }
 
@@ -4467,7 +4467,7 @@ private struct PinnedTaskRow: View {
                 if progress.total > 0 {
                     Text("\(progress.done)/\(progress.total)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quiet)
                 }
             }
             // No padding of its own: the row insets carry it, the same ones
@@ -4577,7 +4577,7 @@ private struct ProjectRow: View {
         Text(complete ? "All done" : "\(progress.done)/\(progress.total)")
             .font(.caption.monospacedDigit())
             .foregroundStyle(
-                complete ? AnyShapeStyle(Color.done) : AnyShapeStyle(.secondary))
+                complete ? AnyShapeStyle(Color.done) : AnyShapeStyle(Color.quiet))
             .fixedSize()
     }
 

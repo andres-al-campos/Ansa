@@ -11,8 +11,11 @@ enum DropPalette {
 
     /// "This becomes the parent." Warm, and the only warm thing on the screen.
     static let nest = Color(
-        light: Color(red: 0.612, green: 0.435, blue: 0.157),
-        dark: Color(red: 0.827, green: 0.643, blue: 0.361))
+        light: Color(l: 0.575, c: 0.103, h: 75),
+        dark: Color(l: 0.747, c: 0.106, h: 77))
+
+    /// The same gold as words, dark enough to read on white: the web's `--brass-ink`.
+    static let nestText = Color(light: Color(l: 0.489, c: 0.086, h: 74), dark: nest)
 
     /// The lit group's fill and outline: the web's `--drop-fill`, `--drop-edge`.
     static let group = nest.opacity(0.14)
@@ -20,14 +23,14 @@ enum DropPalette {
     static let leaf = nest.opacity(0.22)
     /// Solid, so it covers the guide it runs down.
     static let groupEdge = Color(
-        light: Color(red: 0.709, green: 0.576, blue: 0.368),
-        dark: Color(red: 0.620, green: 0.482, blue: 0.271))
+        light: Color(l: 0.682, c: 0.081, h: 78),
+        dark: Color(l: 0.605, c: 0.084, h: 77))
 
     /// How every light in a drag comes and goes: the web's `--light-in` and
     /// `--light-out`. In starts slowly, so a task the finger only passes barely
     /// lights. Out is longer, so leaving is the quieter half.
     static let lightIn = Animation.timingCurve(0.4, 0, 0.6, 1, duration: 0.14)
-    static let lightOut = Animation.easeOut(duration: 0.22)
+    static let lightOut = Animation.easeOut(duration: 0.2)
     static func light(_ on: Bool) -> Animation { on ? lightIn : lightOut }
 
     /// The old place, the same while it's about to be put back, and the same
@@ -36,16 +39,16 @@ enum DropPalette {
     static let lifted = grey.opacity(0.2)
     static let liftedBack = grey.opacity(0.3)
     static let liftedLit = Color(
-        light: Color(red: 0.898, green: 0.882, blue: 0.855),
-        dark: Color(red: 0.200, green: 0.188, blue: 0.169))
+        light: Color(l: 0.911, c: 0.010, h: 81),
+        dark: Color(l: 0.310, c: 0.010, h: 79))
     private static let grey = Color(
-        light: Color(red: 0.424, green: 0.463, blue: 0.525),
-        dark: Color(red: 0.596, green: 0.631, blue: 0.690))
+        light: Color(l: 0.563, c: 0.027, h: 260),
+        dark: Color(l: 0.706, c: 0.024, h: 261))
 
     /// "It goes in this gap." The insertion line and its dot.
     static let insert = Color(
-        light: Color(red: 0.290, green: 0.482, blue: 0.710),
-        dark: Color(red: 0.435, green: 0.624, blue: 0.847))
+        light: Color(l: 0.574, c: 0.105, h: 254),
+        dark: Color(l: 0.691, c: 0.099, h: 253))
 }
 
 /// Found: the matched words in Search, and the flash on the row a result
@@ -56,8 +59,8 @@ enum DropPalette {
 /// screen, so the shared hue is not read as the same thing.
 enum FoundPalette {
     static let mark = Color(
-        light: Color(red: 0.612, green: 0.435, blue: 0.157).opacity(0.17),
-        dark: Color(red: 0.827, green: 0.643, blue: 0.361).opacity(0.24))
+        light: Color(l: 0.575, c: 0.103, h: 75).opacity(0.17),
+        dark: Color(l: 0.747, c: 0.106, h: 77).opacity(0.24))
 
     /// The name with every match on brass, or on grey when the task is done
     /// and the rest of the row is dimmed with it.
@@ -82,20 +85,40 @@ enum DonePalette {
 
     /// Done, and so is everything around it.
     static let group = Color(
-        light: Color(red: 0.173, green: 0.455, blue: 0.341),
-        dark: Color(red: 0.392, green: 0.718, blue: 0.584))
+        light: Color(l: 0.505, c: 0.086, h: 164),
+        dark: Color(l: 0.717, c: 0.097, h: 165))
 
     /// Done, but the group it sits in is not finished.
     static let task = Color(
-        light: Color(red: 0.290, green: 0.482, blue: 0.710),
-        dark: Color(red: 0.435, green: 0.624, blue: 0.847))
+        light: Color(l: 0.574, c: 0.105, h: 254),
+        dark: Color(l: 0.691, c: 0.099, h: 253))
 }
 
 extension Color {
     /// "Done", dark enough to read on white. `Color.green` is tuned for a dark
     /// ground and lands near 2.3:1 on white, under the 4.5:1 this size needs.
     static let done = Color(
-        light: Color(red: 0.10, green: 0.45, blue: 0.20), dark: .green)
+        light: Color(l: 0.489, c: 0.128, h: 148), dark: .green)
+
+    /// Text that steps back: section names, counts, a done task. The system's
+    /// own secondary grey is 3.4:1 on white and 3.3:1 on the grouped ground,
+    /// under the 4.5:1 text needs; this is 6.0 and 5.4. Dark mode's passes.
+    static let quiet = Color(
+        light: Color(l: 0.50, c: 0.012, h: 275), dark: Color(.secondaryLabel))
+
+    /// OKLCH, as CSS writes it. Its lightness matches how light a colour looks,
+    /// so a step in `l` is the same step in contrast whatever the hue.
+    init(l: Double, c: Double, h: Double) {
+        let a = c * cos(h * .pi / 180), b = c * sin(h * .pi / 180)
+        let x = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3)
+        let y = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
+        let z = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
+        self.init(
+            .sRGBLinear,
+            red: 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+            green: -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+            blue: -0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z)
+    }
 
     /// A colour that follows the interface style. SwiftUI has no literal for
     /// this, so the pair goes through UIKit's dynamic provider.

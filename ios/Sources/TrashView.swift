@@ -130,7 +130,7 @@ struct TrashView: View {
                                 + "Deleted tasks stay here for 30 days, then go on their own.")
                             .textCase(nil)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.quiet)
                     }
 
                     if cursor != nil {
@@ -208,7 +208,7 @@ private struct TrashRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(FoundPalette.marked(entry.text.isEmpty ? "Untitled" : entry.text, query ?? ""))
                 .lineLimit(1)
-            (project + Text(meta).foregroundStyle(.secondary))
+            (project + Text(meta).foregroundStyle(Color.quiet))
                 .font(.caption)
         }
     }
@@ -218,7 +218,7 @@ private struct TrashRow: View {
     /// for a deleted project, which has no origin to name.
     private var project: Text {
         guard let name = entry.projectText, !name.isEmpty else { return Text("") }
-        return Text(name).foregroundStyle(.primary) + Text(" · ").foregroundStyle(.secondary)
+        return Text(name).foregroundStyle(.primary) + Text(" · ").foregroundStyle(Color.quiet)
     }
 
     private var meta: String {

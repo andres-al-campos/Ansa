@@ -1,6 +1,6 @@
 # Get around
 
-Updated 2026-12-23 16:07, at 1.0.1.
+Updated 2026-12-27 21:18, at 1.0.1.
 
 Find your way through the outline: Home, projects, zooming into any task, and
 back out.
@@ -69,6 +69,7 @@ look and feel is checked by thumb on the phone (2026-10-10), not by a drive.
   resume rule.
 - Folding is stored on the node and synced, so folding on the phone folds on
   the web too.
-- Three iOS audit findings wait on a design call, and the accessibility drive passes them by
-  name: the progress figure's `.secondary` over the bar material fails contrast; the Trash row
-  only partly follows Dynamic Type; a long project name is cut off in the title.
+- Two iOS audit findings wait on a design call, and the accessibility drive passes them by
+  name: the Trash row only partly follows Dynamic Type; a long project name is cut off in the
+  title. The drive audits light and dark. Quiet text uses `Color.quiet`, since the system's
+  `.secondary` is too faint to read in light.

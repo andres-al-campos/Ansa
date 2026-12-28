@@ -1,12 +1,13 @@
 import XCTest
 
 /// dev/features/get-around.md: Xcode's accessibility audit (labels, contrast, Dynamic Type,
-/// hit areas, traits) on Home and on an open project.
+/// hit areas, traits) on Home and on an open project, in light and in dark.
 @MainActor
 final class AccessibilityTests: XCTestCase {
     private var project: String?
 
     override func tearDown() async throws {
+        XCUIDevice.shared.appearance = .dark
         if let project { try await LocalAPI.remove(project) }
     }
 
@@ -30,24 +31,30 @@ final class AccessibilityTests: XCTestCase {
         // the audit it's handled; a new issue of the same kind elsewhere still fails.
         let waiting: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             let label = issue.element?.label ?? ""
-            return (issue.auditType == .contrast && label.hasSuffix("%"))
-                || (issue.auditType == .dynamicType && label == "Trash")
+            return (issue.auditType == .dynamicType && label == "Trash")
                 || (issue.auditType == .textClipped && label == name)
         }
         let record: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             if waiting(issue) { return true }
             let what = issue.element.map { "\($0.elementType) \"\($0.label)\"" } ?? "the screen"
-            found.append("\(issue.auditType): \(what). \(issue.compactDescription)")
+            let mode = XCUIDevice.shared.appearance == .light ? "light" : "dark"
+            found.append("\(mode), \(issue.auditType): \(what). \(issue.compactDescription)")
             return true
         }
-        try app.performAccessibilityAudit(for: .all, record)
+        let auditBoth = {
+            for mode in [XCUIDevice.Appearance.light, .dark] {
+                XCUIDevice.shared.appearance = mode
+                try app.performAccessibilityAudit(for: .all, record)
+            }
+        }
+        try auditBoth()
         let home = found
         found = []
 
         card.tap()
         try need(app.buttons["Child"].waitForExistence(timeout: 5),
             "\"\(name)\" opened without Parent's Child showing. Check the row list in OutlineView.swift.")
-        try app.performAccessibilityAudit(for: .all, record)
+        try auditBoth()
         let open = found
 
         try need(home.isEmpty && open.isEmpty, """
@@ -57,6 +64,6 @@ final class AccessibilityTests: XCTestCase {
             The project:
             \((open.isEmpty ? ["nothing"] : open).joined(separator: "\n"))
             """)
-        print("✓ Xcode's accessibility audit finds nothing on Home or an open project")
+        print("✓ Xcode's accessibility audit finds nothing on Home or an open project, light or dark")
     }
 }

@@ -78,7 +78,7 @@ struct SearchBar: View {
                 // The circle's glyph when tucked, the field's when grown.
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(tucked ? Color(.label) : Color(.secondaryLabel))
+                    .foregroundStyle(tucked ? Color(.label) : Color.quiet)
                     .scaleEffect(tucked ? OutlineView.navGlyph / 17 : 1)
                 // Only the live copy is a field. Two fields on one focus
                 // binding would each claim the keyboard; the copy behind a
@@ -92,7 +92,7 @@ struct SearchBar: View {
                             .textInputAutocapitalization(.never)
                     } else {
                         Text(shown.isEmpty ? "Search" : shown)
-                            .foregroundStyle(shown.isEmpty ? .secondary : .primary)
+                            .foregroundStyle(shown.isEmpty ? Color.quiet : .primary)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -109,7 +109,7 @@ struct SearchBar: View {
                 TapGesture().onEnded { focus.wrappedValue = true },
                 including: interactive && !tucked ? .all : .none)
             Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.quiet)
                 // Under the frame, and at once on the shrink: fading it out
                 // left it riding the narrowing field. Scoped, not by value:
                 // by value it showed on the narrow field as it grew.
