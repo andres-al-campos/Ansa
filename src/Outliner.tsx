@@ -1761,13 +1761,12 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   {
                     paddingLeft: flat ? ROW_PAD : ROW_PAD + depth * INDENT,
                     ...(rippleDelay !== undefined ? { ['--ripple-delay' as string]: `${rippleDelay}ms` } : {}),
-                    // The box starts at its parent's bullet; a row's own light
-                    // starts at the guide it hangs from.
+                    // The box and a row's own light both start on the guide
+                    // they hang from, or near the list's edge at the top level.
                     ...(dragId
                       ? {
-                          ['--box-x' as string]: `${lit && lit.depth !== null ? GUIDE_X0 + lit.depth * INDENT - 14 : 0}px`,
-                          ['--row-x' as string]: `${depth ? GUIDE_X0 + (depth - 1) * INDENT + 1 : 3}px`,
-                          ['--row-r' as string]: depth ? '0' : '6px',
+                          ['--box-x' as string]: `${lit?.depth ? GUIDE_X0 + (lit.depth - 1) * INDENT - 0.5 : 0}px`,
+                          ['--row-x' as string]: `${depth ? GUIDE_X0 + (depth - 1) * INDENT - 0.5 : 3}px`,
                         }
                       : {}),
                     ...(dropIndent !== null ? { ['--drop-x' as string]: `${dropIndent}px` } : {}),
@@ -1785,7 +1784,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
                     <span
                       key={d}
                       className={
-                        'guide' + (isLit && !lit.leaf && lit.depth === d && i > lit.first ? ' lit' : '')
+                        'guide' +
+                        (isLit && !lit.leaf && lit.depth === d && i > lit.first ? ' lit' : '') +
+                        (isLit && lit.depth === d + 1 ? ' edge' : '')
                       }
                       style={{ left: GUIDE_X0 + d * INDENT }}
                       aria-hidden

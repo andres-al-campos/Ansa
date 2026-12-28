@@ -1111,7 +1111,7 @@ body.dragging .row:hover { background: none; }
   inset: 2px 3px 2px var(--row-x);
   z-index: -1;
   pointer-events: none;
-  border-radius: var(--row-r) 6px 6px var(--row-r);
+  border-radius: 8px;
 }
 .row.drop-leaf .row-wash { background: var(--drop-row); }
 .row.lifted .row-wash { background: var(--lifted); }
@@ -1344,6 +1344,8 @@ body.dragging .row .zoom { opacity: 0; }
   transition: background-color 150ms ease-out;
 }
 .guide.lit { background: var(--guide-lit); }
+/* The box's outline runs down this one, so the outline is what shows. */
+.guide.edge { z-index: -3; }
 
 /* The bullet's box is its click target, 24px, and every state is drawn centred
  * inside it: one box, one centre, one target, so folding a row never nudges the
