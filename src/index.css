@@ -22,7 +22,7 @@
   --mark: #6c7686;
   --mark-hover: #525b6a;
   --mark-dot: #333a47;
-  --ink-struck: #7e8797;
+  --ink-struck: oklch(0.55 0.026 262);
   --ink: #181d28;
   --ink-mid: #525a69;
   --ink-faint: #656e80;
@@ -1093,7 +1093,7 @@ button { font: inherit; color: inherit; }
  * Out: longer, so leaving is the quieter half. */
 :root {
   --light-in: 140ms cubic-bezier(0.4, 0, 0.6, 1);
-  --light-out: 220ms ease-out;
+  --light-out: 200ms ease-out;
 }
 body.dragging .row:hover { background: none; }
 .drop-wash {
@@ -1154,7 +1154,7 @@ body.dragging .row.drop-parent .bullet::before {
   transition: border-color var(--light-in), background-color var(--light-in);
 }
 body.dragging .row.drop-parent .bullet.parent.collapsed::before { background: var(--brass); }
-body.dragging .scope-title.drop-parent { color: var(--brass); transition: color var(--light-in); }
+body.dragging .scope-title.drop-parent { color: var(--brass-ink); transition: color var(--light-in); }
 
 /* Drop *between*: an insertion line at the row's top or bottom edge. Its left
  * edge starts at --drop-x — the indent of the level the pointer picked — so the
