@@ -87,10 +87,36 @@ struct DropTargetTests {
 
     @Test("a row is never nested into its own descendant")
     func noCycles() {
-        // Descendants are not drawn mid-drag, so this is belt and braces:
-        // dragging `a` over its child `b` must refuse rather than build a
-        // cycle.
-        #expect(at(100, 48, "a") == nil)
+        // The children stay on screen and travel with the row, so hovering one
+        // means putting the row back, never a cycle.
+        #expect(at(100, 48, "a") == TreeOps.DropTarget(id: "a", mode: .return))
+    }
+
+    @Test("one gap draws one line, whichever row the finger is on")
+    func oneLinePerGap() {
+        #expect(at(0, 30)?.line == at(0, 34)?.line)
+        #expect(at(100, 16)?.line == .init(id: "a", above: false, depth: 1))
+        #expect(at(100, 2)?.line?.above == true)
+    }
+
+    @Test("the group that lights is the new parent and everything under it")
+    func groupIsParentAndSubtree() {
+        #expect(TreeOps.dropGroup(at(100, 16), visible) == 0...1)  // into a
+        #expect(TreeOps.dropGroup(at(500, 62), visible) == 0...1)  // beside b, in a
+        #expect(TreeOps.dropGroup(at(0, 62), visible) == 0...2)  // the top level
+        #expect(TreeOps.dropGroup(at(100, 80, "c"), visible) == nil)  // put back
+    }
+
+    @Test("the group's first row is where the drop lands")
+    func groupAgreesWithTheMove() {
+        for y in stride(from: 1.0, to: 64, by: 2) {
+            for x in [0.0, 61, 500] {
+                guard let target = at(x, y), let group = TreeOps.dropGroup(target, visible),
+                      let op = TreeOps.dropOp(dropFixture(), "c", target, scope: nil) else { continue }
+                let parent = TreeOps.byId(TreeOps.applyOp(dropFixture(), op).tree, "c")?.parentId
+                #expect(parent == nil ? group == 0...2 : visible[group.lowerBound].id == parent)
+            }
+        }
     }
 
     @Test("the touch x picks the depth in a gap")

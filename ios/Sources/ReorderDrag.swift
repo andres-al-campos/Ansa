@@ -76,7 +76,8 @@ final class ReorderDrag {
         }
     }
 
-    func begin(_ id: NodeId) {
+    func begin(_ id: NodeId, at finger: CGPoint) {
+        point = finger
         dragging = id
         target = nil
         endedAt = nil

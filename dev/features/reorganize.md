@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 15:55, at 1.0.1.
+Updated 2026-12-27 18:30, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -10,11 +10,12 @@ another branch, and reorder projects and pins.
 - Web drag: hold or drag a row by its bullet; drop on the top quarter of a row
   (before), the middle (into, as first child) or the bottom quarter (after)
 - In a gap, the pointer's horizontal position picks the depth
-- Web: the whole group the task would join lights up, the new parent and
+- The whole group the task would join lights up, the new parent and
   everything under it, and a line marks the exact spot
-- Web: the dragged task stays in place, greyed; dropping it there cancels
-- Web: holding over a folded task opens it
-- Web: the carried card keeps its bullet under the pointer
+- The dragged task stays in place, greyed; dropping it there cancels
+- Holding over a folded task opens it
+- The carried card rides just right of the pointer or finger, clear of the
+  line's dot. On iOS it rises above the finger near the right edge
 - Web keys: ⌥↑ / ⌥↓ reorder within siblings while editing; Tab / Shift+Tab
 - iOS drag with indent steps, and edge scrolling during a drag
 - Web: drag Home cards, sidebar projects and pins to reorder them (unverified on iOS)
@@ -35,9 +36,11 @@ Preconditions: `./build.sh web --no-auth` running.
 - `npm run drive -- reorganize-keys`: ⌥↑ moves Child B above Child A,
   Shift+Tab outdents it, and both survive a reload.
 - `ios/build.sh drive reorganize` (~60s, simulator): long-presses Three's
-  bullet, drags it above One, and checks the order on the Worker.
+  bullet, drags it above One, and checks the order on the Worker. Then drops a
+  task on its own child (nothing moves), and holds one over a folded task until
+  it opens and drops it inside.
 
-Last driven 2026-12-27, web; 2026-10-09, iOS: ✓, and ✗ against a build whose
+Last driven 2026-12-27, web; 2026-12-27, iOS: ✓, and ✗ against a build whose
 long press didn't pick the row up. Not driven: card, sidebar and pin
 reordering; iOS indent steps and edge scrolling.
 

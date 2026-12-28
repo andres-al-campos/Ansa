@@ -1016,7 +1016,8 @@ struct OutlineView: View {
     private func outline(
         for scope: NodeId?, interactive: Bool, restoring: ScrollAnchor?
     ) -> some View {
-        ScrollViewReader { proxy in
+        let looks = interactive ? dragLooks : [:]
+        return ScrollViewReader { proxy in
         List {
             ForEach(rows(of: scope).map { DrawnRow(id: interactive ? viewId($0.node.id) : $0.node.id, node: $0.node, depth: $0.depth) }) { row in
                 OutlineRow(
@@ -1054,10 +1055,7 @@ struct OutlineView: View {
                     // that is sliding out of place, so the answer would be
                     // about where the row *was*.
                     isDragging: interactive && drag.dragging == row.node.id,
-                    // The same row `parentHighlight` outlines — the bullet is
-                    // the thing being dropped into, so it lights with the row
-                    // rather than leaving the highlight to the frame alone.
-                    isDropTarget: interactive && litGuideParent == row.node.id,
+                    look: looks[row.node.id] ?? DragLook(),
                     onDelete: { if interactive { delete(row.node.id) } },
                     onZoom: { if interactive { setScope(row.node.id) } },
                     guides: AnyView(
@@ -1159,7 +1157,20 @@ struct OutlineView: View {
         // `listRowInsets` on the row only clears the padding *inside* a cell;
         // `List` still spaces the cells apart, and that spacing is what was
         // left showing as a gap at every boundary.
-        .onPreferenceChange(RowFramesKey.self) { if interactive { drag.frames = $0 } }
+        .onPreferenceChange(RowFramesKey.self) {
+            guard interactive else { return }
+            drag.frames = $0
+            // Rows can move under a still finger, as when a held-over task opens.
+            if drag.isActive { dragMoved(drag.point) }
+        }
+        // Holding over a folded task opens it, so a drop can go among its
+        // children.
+        .task(id: interactive ? heldFold : nil) {
+            guard interactive, let id = heldFold else { return }
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled, heldFold == id else { return }
+            withAnimation(.easeOut(duration: 0.2)) { apply(.toggleCollapsed(id: id)) }
+        }
         // The indicator is drawn in the list's space while every frame is
         // measured globally, so the overlay records its own origin to convert
         // between the two.
@@ -1170,9 +1181,10 @@ struct OutlineView: View {
             if interactive {
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
-                    parentHighlight
                     dropIndicator
-                    dragLabel
+                    if let id = drag.dragging, let node = TreeOps.byId(tree, id) {
+                        DragCard(drag: drag, text: node.text)
+                    }
                 }
                     .onAppear {
                         drag.origin = geo.frame(in: .global).origin
@@ -2420,7 +2432,7 @@ struct OutlineView: View {
         // A sentinel is not a tree node — dragging one would let
         // `endDrag` emit a move op against an id the tree does not have.
         guard !isSentinel(id), touch.claimCarry() else { return }
-        drag.begin(id)
+        drag.begin(id, at: touch.finger)
         liftHaptic.impactOccurred()
         // Warmed for the ticks that follow. The first `impactOccurred` on a
         // cold generator is the one that arrives late, and during a drag that
@@ -2450,7 +2462,10 @@ struct OutlineView: View {
         // Haptic on every change of target, not just of depth: crossing from a
         // nest into a gap is as much a change of meaning as changing level, and
         // the indicator moves for both.
-        if next != drag.target { haptic.impactOccurred(intensity: 0.6) }
+        let was = drag.target
+        if next?.id != was?.id || next?.mode != was?.mode || next?.depth != was?.depth {
+            haptic.impactOccurred(intensity: 0.6)
+        }
         drag.target = next
     }
 
@@ -2477,43 +2492,36 @@ struct OutlineView: View {
         apply(op)
     }
 
-    /// The name of the row in flight, riding with the finger.
-    ///
-    /// The row itself stays put and fades, so without this the only thing
-    /// naming what is being carried is a gap in the list — and once the drag
-    /// scrolls, the faded row is not even on screen. The chip is the answer to
-    /// "what am I holding" and the indicator answers "where will it go".
-    ///
-    /// Offset above the touch rather than under it: the finger covers roughly a
-    /// row's height of screen, which is exactly the space a label under it
-    /// would occupy.
-    @ViewBuilder private var dragLabel: some View {
-        if let id = drag.dragging, let node = tree.first(where: { $0.id == id }) {
-            Text(node.text.isEmpty ? "Untitled" : node.text)
-                .lineLimit(1)
-                .font(.callout.weight(.medium))
-                .padding(.horizontal, Space.block)
-                .padding(.vertical, Space.row)
-                .background(
-                    Capsule().fill(.regularMaterial))
-                .overlay(Capsule().strokeBorder(DropPalette.insert.opacity(0.5), lineWidth: 1))
-                .shadow(radius: 6, y: 2)
-                // Pinned to the left rather than tracking the finger's x: the
-                // chip is an identity label, not a second cursor, and one that
-                // slides sideways competes with the indicator for the answer
-                // to where the drop lands.
-                .frame(maxWidth: 240, alignment: .leading)
-                .offset(x: 16, y: drag.point.y - drag.origin.y - 46)
-                .allowsHitTesting(false)
-                .transition(.opacity)
+    /// How each row looks during the drag, by id. Empty when nothing is carried.
+    private var dragLooks: [NodeId: DragLook] {
+        guard let id = drag.dragging else { return [:] }
+        let shown = hitRows
+        guard let at = shown.firstIndex(where: { $0.id == id }) else { return [:] }
+        let lifted = at...TreeOps.lastUnder(at, shown)
+        let lit = TreeOps.dropGroup(drag.target, shown)
+        func run(_ range: ClosedRange<Int>?, _ i: Int) -> DragLook.Run? {
+            guard let range, range.contains(i) else { return nil }
+            return .init(first: i == range.lowerBound, last: i == range.upperBound)
         }
+        var looks: [NodeId: DragLook] = [:]
+        for (i, row) in shown.enumerated() {
+            looks[row.id] = DragLook(
+                lit: run(lit, i), lifted: run(lifted, i), back: drag.target?.mode == .return)
+        }
+        return looks
+    }
+
+    /// The folded task the finger is over, which opens if it stays there.
+    private var heldFold: NodeId? {
+        guard let target = drag.target, target.mode == .into,
+              TreeOps.byId(tree, target.id)?.collapsed == true,
+              !TreeOps.isLeaf(tree, target.id) else { return nil }
+        return target.id
     }
 
     /// The guide segments this row draws: one thin bar per ancestor whose
     /// subtree the row is inside.
     ///
-    /// Highlighted rather than the whole line when a drop would land under that
-    /// parent — each row lights its own piece, and together they light the run.
     /// - Parameter rows: the list this row belongs to. Passed rather than read
     ///   from `rows`, so the copy behind a back swipe draws its own guides
     ///   instead of the other screen's — the two scopes have different depths,
@@ -2524,9 +2532,7 @@ struct OutlineView: View {
         if let i = rows.firstIndex(where: { $0.node.id == id }) {
             let all = TreeOps.guides(rows.map { .init(id: $0.node.id, depth: $0.depth) })
             // A parent draws no segment of its own guide — the run starts at
-            // its first child. The lit run down to the drop point and
-            // `parentHighlight` on the parent row already say where the drop
-            // lands; a half-line on the parent's own row only restated that.
+            // its first child.
             let here = TreeOps.guidesThrough(all, at: i)
             // A segment fills its row's full height, top edge to bottom edge.
             // The row carries its own spacing and `List` adds none, so
@@ -2544,18 +2550,11 @@ struct OutlineView: View {
                 ?? (OutlineRow.rowHeight + OutlineRow.rowPadding)
             ZStack(alignment: .topLeading) {
                 ForEach(here, id: \.parent) { guide in
-                    let lit = guide.parent == litGuideParent && i < litUntilRow
                     Rectangle()
-                        // Full `nest`, matching the parent outline's stroke —
-                        // the lit run and the outline are one cue and read as
-                        // one weight. Dimmer, the line looked unlit beside it.
-                        .fill(lit
-                            ? AnyShapeStyle(DropPalette.nest)
-                            : AnyShapeStyle(Color.primary.opacity(0.12)))
-                        .frame(width: lit ? 2 : 1.5, height: h)
+                        .fill(Color.primary.opacity(0.12))
+                        .frame(width: 1.5, height: h)
                         .offset(x: OutlineRow.guideX0
                             + CGFloat(guide.depth) * OutlineRow.indent - 0.75)
-                        .animation(.easeOut(duration: 0.12), value: lit)
                 }
             }
             .frame(height: h, alignment: .topLeading)
@@ -2566,44 +2565,11 @@ struct OutlineView: View {
         }
     }
 
-    /// The row whose guide the dragged row would hang from, or nil when no gap
-    /// drop is live.
-    ///
-    /// Identified by node, not by depth: depth alone matches every guide on
-    /// that level, lighting all the future parent's siblings. `parentAtDepth`
-    /// walks the same lineage `insertAtDepth` does, so the lit guide and the
-    /// landing place cannot disagree.
-    ///
-    /// The guide and the parent row light from this in both modes — one answer
-    /// shown twice, so a drag knows where it is landing even when the parent
-    /// has scrolled off.
-    ///
-    /// A drop at depth 0 lights nothing, which is correct rather than missing:
-    /// a root row has no parent to hang from.
-    private var litGuideParent: NodeId? {
-        guard let target = drag.target else { return nil }
-        switch target.mode {
-        case .return:
-            // The row goes back where it started, so nothing is a target.
-            return nil
-        case .into:
-            // Nesting into a row makes that row the parent.
-            return target.id
-        case .before, .after:
-            guard let d = target.depth else { return nil }
-            return TreeOps.parentAtDepth(tree, target.id, d, scope)
-        }
-    }
-
     /// Whether the drop would land directly under the project itself.
     ///
     /// Depth 0 is the one drop with no parent row to light: the project is the
     /// parent, and it is not in the list. So it lights the scope strip above
     /// the list instead — the one element on screen that stands for the root.
-    ///
-    /// Read off the depth rather than off `litGuideParent`, because that
-    /// answers with the scope id, which is `nil` at the top level and so cannot
-    /// be told apart from no drop at all.
     private var litRoot: Bool {
         guard let target = drag.target else { return false }
         switch target.mode {
@@ -2634,131 +2600,63 @@ struct OutlineView: View {
             aboveDepth: above.depth, belowDepth: nil, aboveHasChildren: hasKids)
     }
 
-    /// The first row index the lit guide does *not* reach.
-    ///
-    /// A guide's run spans the whole subtree, but only the part from the parent
-    /// down to the insertion point is the path the dropped row would take —
-    /// lighting the rest says the row might land anywhere in there. Cutting it
-    /// at the drop point makes the lit length itself the answer.
-    ///
-    /// `.into` cuts at the parent's own row, so nothing down the guide lights:
-    /// when the parent already has children, the run of their guide restated the
-    /// nest that the children themselves already show, and `parentHighlight`
-    /// carries the cue on its own. (A childless parent has no guide to light
-    /// either way.)
-    private var litUntilRow: Int {
-        if let target = drag.target, target.mode == .into,
-           let i = rows.firstIndex(where: { $0.node.id == target.id }) {
-            return i
-        }
-        guard let target = drag.target,
-              target.mode == .before || target.mode == .after,
-              let i = rows.firstIndex(where: { $0.node.id == target.id })
-        else { return .max }
-        // `.before` lands above its anchor row, `.after` below it.
-        return target.mode == .before ? i : i + 1
-    }
-
-    // A depth-0 drop deliberately draws no vertical line. There was one, running
-    // from the top of the list down to the insertion point, on the reasoning
-    // that every other depth gets a line and the shallowest drop should not be
-    // the least confirmed. But it had to sit at `guideX0` — the same x a
-    // depth-0 row's own guide uses — so the one line stood for two different
-    // levels at once, and reading it meant guessing which. The lit scope strip
-    // says the same thing without the ambiguity: it is the project, which is
-    // exactly the parent a depth-0 drop lands under.
-
-    /// The parent the drop would land under, filled and outlined.
-    ///
-    /// Drawn for a gap drop as well as a nest, so the parent and its guide
-    /// light together. Skipped when the parent is off screen or is the scope
-    /// itself — the guide still runs down the visible rows and carries the
-    /// answer on its own.
-    ///
-    /// Filled as well as outlined: an outline alone reads as a hairline at
-    /// arm's length, and it has to beat a guide line running through the row.
-    @ViewBuilder private var parentHighlight: some View {
-        if let id = litGuideParent, let frame = drag.frames[id] {
-            let left = rowsLeft - drag.origin.x
-            RoundedRectangle(cornerRadius: 6)
-                .fill(DropPalette.nest.opacity(0.14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(DropPalette.nest, lineWidth: 2))
-                .frame(width: frame.width, height: frame.height)
-                .offset(x: left, y: frame.minY - drag.origin.y)
-        }
-    }
-
     /// The line showing where the row would land, drawn over the list.
     ///
-    /// A gap shows a line indented to the depth the finger picked — that indent
-    /// is the only thing distinguishing "sibling" from "child" at the same
-    /// gap. Nesting draws no line, having no gap to draw in; `parentHighlight`
-    /// carries that case, and lights the same parent for both.
+    /// Indented to the level it would land at: in a gap, that indent is the only
+    /// thing distinguishing "sibling" from "child".
     @ViewBuilder private var dropIndicator: some View {
-        if let target = drag.target, let frame = drag.frames[target.id] {
+        if let target = drag.target, let line = target.line, let frame = drag.frames[line.id] {
             // Same rebase as the guides: row frames are global, the overlay
             // starts at the list's edge, and `List` insets the rows past it.
             let left = rowsLeft - drag.origin.x
-            switch target.mode {
-            case .into:
-                // Nothing here: nesting is drawn by `parentHighlight`, which
-                // lights the same row for a gap drop under the same parent.
-                // Drawing it here too would double the fill on that row.
-                EmptyView()
-            case .before, .after:
-                let x = left + OutlineRow.guideX0
-                    + CGFloat(target.depth ?? 0) * OutlineRow.indent
-                // The row frame is the whole cell now — the row owns its
-                // spacing and `List` adds no insets — so its edges already are
-                // the boundary between two rows, with nothing to add.
-                let edge = target.mode == .before ? frame.minY : frame.maxY
-                let y = edge - drag.origin.y
-                // Centred on that boundary, so it sits in the whitespace
-                // between the two rows and belongs to neither. Drawn a row
-                // boundary away from where it belongs, the line reads as
-                // "between the wrong two rows" — off by one row is the whole
-                // question a drop indicator exists to answer.
-                let thickness: CGFloat = 3
-                // The range the finger can pick from, drawn faint under the
-                // line itself: left tick at depth 0, right tick at the deepest
-                // this gap allows. The bright line says where the row lands
-                // now; the ticks say how much further either way there is to
-                // go. They matter more since the deep end became conditional —
-                // it is no longer "one past the row above" everywhere, so it
-                // cannot be inferred from the tree's shape at a glance.
-                if let deepest = deepestAtTarget(target) {
-                    let x0 = left + OutlineRow.guideX0
-                    let xN = x0 + CGFloat(deepest) * OutlineRow.indent
-                    Capsule()
-                        .fill(DropPalette.insert.opacity(0.28))
-                        .frame(width: max(thickness, xN - x0), height: thickness)
-                        .offset(x: x0, y: y - thickness / 2)
-                    ForEach([x0, xN], id: \.self) { tick in
-                        Capsule()
-                            .fill(DropPalette.insert.opacity(0.55))
-                            .frame(width: 2, height: 11)
-                            .offset(x: tick - 1, y: y - 5.5)
-                    }
-                }
+            let x = left + OutlineRow.guideX0
+                + CGFloat(line.depth) * OutlineRow.indent
+            // The row frame is the whole cell now — the row owns its
+            // spacing and `List` adds no insets — so its edges already are
+            // the boundary between two rows, with nothing to add.
+            let edge = line.above ? frame.minY : frame.maxY
+            let y = edge - drag.origin.y
+            // Centred on that boundary, so it sits in the whitespace
+            // between the two rows and belongs to neither. Drawn a row
+            // boundary away from where it belongs, the line reads as
+            // "between the wrong two rows" — off by one row is the whole
+            // question a drop indicator exists to answer.
+            let thickness: CGFloat = 3
+            // The range the finger can pick from, drawn faint under the
+            // line itself: left tick at depth 0, right tick at the deepest
+            // this gap allows. The bright line says where the row lands
+            // now; the ticks say how much further either way there is to
+            // go. They matter more since the deep end became conditional —
+            // it is no longer "one past the row above" everywhere, so it
+            // cannot be inferred from the tree's shape at a glance.
+            if let deepest = deepestAtTarget(target) {
+                let x0 = left + OutlineRow.guideX0
+                let xN = x0 + CGFloat(deepest) * OutlineRow.indent
                 Capsule()
-                    .fill(DropPalette.insert)
-                    .frame(width: max(0, frame.width - OutlineRow.guideX0
-                        - CGFloat(target.depth ?? 0) * OutlineRow.indent),
-                           height: thickness)
-                    .offset(x: x, y: y - thickness / 2)
-                // The dot marks where the line meets the guide it would hang
-                // from, which is the one thing a thumb covering the line's
-                // left end would otherwise hide. Drawn after the line so it
-                // sits on top of it rather than under.
-                Circle()
-                    .fill(DropPalette.insert)
-                    .frame(width: 7, height: 7)
-                    .offset(x: x - 3.5, y: y - 3.5)
-            case .return:
-                EmptyView()
+                    .fill(DropPalette.insert.opacity(0.28))
+                    .frame(width: max(thickness, xN - x0), height: thickness)
+                    .offset(x: x0, y: y - thickness / 2)
+                ForEach([x0, xN], id: \.self) { tick in
+                    Capsule()
+                        .fill(DropPalette.insert.opacity(0.55))
+                        .frame(width: 2, height: 11)
+                        .offset(x: tick - 1, y: y - 5.5)
+                }
             }
+            Capsule()
+                .fill(DropPalette.insert)
+                .frame(width: max(0, frame.width - OutlineRow.guideX0
+                    - CGFloat(line.depth) * OutlineRow.indent - Space.row),
+                       height: thickness)
+                .offset(x: x, y: y - thickness / 2)
+            // The dot marks where the line meets the guide it would hang
+            // from, which is the one thing a thumb covering the line's
+            // left end would otherwise hide. Drawn after the line so it
+            // sits on top of it rather than under.
+            Circle()
+                .fill(DropPalette.insert)
+                .frame(width: 7, height: 7)
+                .offset(x: x - 3.5, y: y - 3.5)
         }
     }
 
@@ -3379,10 +3277,10 @@ private struct ScopeTitle: View {
             // state, which is the one thing `DropPalette` exists to prevent.
             if lit {
                 RoundedRectangle(cornerRadius: 9)
-                    .fill(DropPalette.nest.opacity(0.14))
+                    .fill(DropPalette.group)
                     .overlay(
                         RoundedRectangle(cornerRadius: 9)
-                            .strokeBorder(DropPalette.nest, lineWidth: 2))
+                            .strokeBorder(DropPalette.groupEdge, lineWidth: 1))
             }
         }
         .animation(.easeOut(duration: 0.12), value: lit)
@@ -3541,8 +3439,8 @@ struct OutlineRow: View {
     let onDragBegan: () -> Void
     /// True while this row is the one being carried, which dims it in place.
     let isDragging: Bool
-    /// True while a drop would land inside this row, which lights its bullet.
-    let isDropTarget: Bool
+    /// The drag's highlight on this row.
+    let look: DragLook
     /// Delete this row. Fired by the swipe below rather than by a button, so
     /// the row owns the whole gesture — see `rowSwipe`.
     let onDelete: () -> Void
@@ -3694,8 +3592,7 @@ struct OutlineRow: View {
             // Zoom moved to a swipe: it is cheap to undo but replaces the whole
             // screen, and this column sits where a thumb brushes while
             // scrolling. What is left here is undone by repeating the tap.
-            Bullet(hasChildren: hasChildren, collapsed: node.collapsed,
-                   lit: isDropTarget)
+            Bullet(hasChildren: hasChildren, collapsed: node.collapsed)
                 // The dot is 6pt; a tap target has to be a finger wide
                 // regardless, so the frame is padded out rather than the
                 // mark drawn larger.
@@ -3890,23 +3787,11 @@ struct OutlineRow: View {
         // No row separators — the vertical guides are the only lines in the
         // outline. `List` draws them by default.
         .listRowSeparator(.hidden)
-        // Faded while carried, so the row in flight is visibly the one under
-        // the finger. It stays in place rather than following: the tree has to
-        // stay readable to aim at.
-        .opacity(isDragging ? 0.35 : 1)
-        .animation(.easeOut(duration: 0.12), value: isDragging)
-        // Outlined as well as washed: a stroke reads at far lower contrast than
-        // a fill, so the same faint grey still draws a legible edge.
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isDragging ? Color.primary.opacity(0.09) : .clear)
-                .strokeBorder(
-                    isDragging ? Color.secondary.opacity(0.55) : .clear,
-                    lineWidth: 1)
-                // Inset so the border is inside the row rather than butting
-                // against the one above it, and clear of the guides at x=16.
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1))
+        // Faded with everything under it while carried, and left in place: it
+        // shows where it came from, and is where to drop it to put it back.
+        .opacity(look.lifted != nil ? 0.5 : 1)
+        .animation(.easeOut(duration: 0.12), value: look.lifted != nil)
+        .listRowBackground(DragGround(look: look))
         // No `.contentShape(Rectangle())` here. It makes the whole row a single
         // hit-test target, which swallows taps before they reach the checkbox
         // and the bullet — separate targets are the point of the row. Add it
@@ -3961,8 +3846,6 @@ private struct Checkbox: View {
 private struct Bullet: View {
     let hasChildren: Bool
     let collapsed: Bool
-    /// True while a drop would land inside this row, which lights the mark.
-    var lit: Bool = false
 
     /// How far the marks grow with the text, at most. Both sit in 32pt columns
     /// that stay put — the depth guides and the drag's indent steps are
@@ -3980,32 +3863,19 @@ private struct Bullet: View {
                     // The disc is now the only thing saying children are hidden
                     // here — both the chevron and the count came off the row.
                     Circle()
-                        .fill(lit ? AnyShapeStyle(DropPalette.nest)
-                                  : AnyShapeStyle(.secondary))
+                        .fill(.secondary)
                         .frame(width: 18 * k, height: 18 * k)
                 } else {
                     Circle()
-                        .strokeBorder(lit ? AnyShapeStyle(DropPalette.nest)
-                                          : AnyShapeStyle(.secondary),
-                                      lineWidth: 2 * k)
+                        .strokeBorder(.secondary, lineWidth: 2 * k)
                         .frame(width: 18 * k, height: 18 * k)
                 }
-            } else if lit {
-                // A leaf has no surround to light, so it grows the ring the
-                // expanded state already has. Same shape, so the row about to
-                // become a parent previews what it is about to look like.
-                Circle()
-                    .strokeBorder(DropPalette.nest, lineWidth: 2 * k)
-                    .frame(width: 18 * k, height: 18 * k)
             }
-            // Never lit. The dot is the one part that means the same thing in
-            // every state, and a brass dot on a brass disc would erase it.
             Circle()
                 .fill(.primary)
                 .frame(width: 6 * k, height: 6 * k)
         }
         .frame(width: 18 * k, height: 18 * k)
-        .animation(.easeOut(duration: 0.12), value: lit)
     }
 }
 

@@ -1,5 +1,5 @@
-/// The two colours a drag speaks in: brass means the row becomes a parent,
-/// blue means it goes in a gap. One meaning each, never mixed.
+/// The colours a drag speaks in: brass is the group the row would join, blue is
+/// the exact spot, grey is where it came from.
 ///
 /// The web's `--brass` and `--bar` (`src/index.css`) rather than the system
 /// accent, so the same drop reads the same on both screens.
@@ -13,6 +13,22 @@ enum DropPalette {
     static let nest = Color(
         light: Color(red: 0.612, green: 0.435, blue: 0.157),
         dark: Color(red: 0.827, green: 0.643, blue: 0.361))
+
+    /// The lit group's fill and outline: the web's `--drop-fill`, `--drop-edge`.
+    static let group = nest.opacity(0.2)
+    static let groupEdge = nest.opacity(0.75)
+
+    /// The old place, the same while it's about to be put back, and the same
+    /// inside a lit group. The last is picked, not blended: grey over the gold
+    /// fill turns muddy. The web's `--lifted`, `--lifted-back`, `--lifted-lit`.
+    static let lifted = grey.opacity(0.2)
+    static let liftedBack = grey.opacity(0.3)
+    static let liftedLit = Color(
+        light: Color(red: 0.867, green: 0.847, blue: 0.808),
+        dark: Color(red: 0.212, green: 0.200, blue: 0.180))
+    private static let grey = Color(
+        light: Color(red: 0.424, green: 0.463, blue: 0.525),
+        dark: Color(red: 0.596, green: 0.631, blue: 0.690))
 
     /// "It goes in this gap." The insertion line and its dot.
     static let insert = Color(

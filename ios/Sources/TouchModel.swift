@@ -9,6 +9,9 @@ import SwiftUI
     /// Whether the list must keep still. Kept apart from `touch`, which changes
     /// on every touch, so views redraw only when this does.
     private(set) var holdsList = false
+    /// Where the finger was last seen, in global space: where a row that a
+    /// press picks up starts from.
+    @ObservationIgnored private(set) var finger: CGPoint = .zero
     @ObservationIgnored private var touch = TouchOwner() {
         didSet { if holdsList != touch.holdsList { holdsList = touch.holdsList } }
     }
@@ -54,7 +57,10 @@ import SwiftUI
         moved: @escaping (DragGesture.Value) -> Void, ended: @escaping () -> Void
     ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { g in if self.touch.owner == .carry { moved(g) } }
+            .onChanged { g in
+                self.finger = g.location
+                if self.touch.owner == .carry { moved(g) }
+            }
             .onEnded { _ in ended() }
     }
 
