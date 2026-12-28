@@ -33,7 +33,7 @@
   /* A drag: the group it would join, and the place it was lifted from. */
   --drop-fill: rgba(156, 111, 40, 0.14);
   --drop-row: rgba(156, 111, 40, 0.22);
-  --drop-edge: rgba(156, 111, 40, 0.75);
+  --drop-edge: #b3915c;
   --lifted: rgba(108, 118, 134, 0.2);
   --lifted-back: rgba(108, 118, 134, 0.3);
   /* Picked, not blended: grey over the gold fill turns muddy. */
@@ -108,7 +108,7 @@
     --brass-soft: #32281a;
     --drop-fill: rgba(211, 164, 92, 0.14);
     --drop-row: rgba(211, 164, 92, 0.22);
-    --drop-edge: rgba(211, 164, 92, 0.75);
+    --drop-edge: #a2804b;
     --lifted: rgba(152, 161, 176, 0.2);
     --lifted-back: rgba(152, 161, 176, 0.3);
     --lifted-lit: #363431;
@@ -1086,21 +1086,34 @@ button { font: inherit; color: inherit; }
 /* ---- drag & drop ---- */
 
 /* The group a drop would join lights up whole, so you see the new siblings.
- * Each row paints its own slice, and the first and last close the outline. It
- * comes and goes in place, as fast as a hover: nothing slides between groups. */
+ * Each row paints its own slice, and the first and last close the outline.
+ *
+ * Every light fades on one pair of timings. In: slow to start, so a task the
+ * pointer only passes barely lights, and over soon enough to feel immediate.
+ * Out: longer, so leaving is the quieter half. */
+:root {
+  --light-in: 140ms cubic-bezier(0.4, 0, 0.6, 1);
+  --light-out: 220ms ease-out;
+}
 body.dragging .row:hover { background: none; }
 .drop-wash {
   position: absolute;
-  inset: 0 0 0 var(--box-x);
+  inset: 0;
+  /* The guide's own half pixel, so the outline lands exactly on it. */
+  transform: translateX(-0.5px);
   z-index: -2;
   pointer-events: none;
   border: 0 solid var(--drop-edge);
-  display: none;
+  border-inline-width: 1px;
+  background: var(--drop-fill);
+  opacity: 0;
+  transition: opacity var(--light-out);
 }
-.row.lit .drop-wash { display: block; background: var(--drop-fill); border-inline-width: 1px; }
-.row.lit-first .drop-wash { border-top-width: 1px; border-radius: 8px 8px 0 0; }
-.row.lit-last .drop-wash { border-bottom-width: 1px; border-radius: 0 0 8px 8px; }
-.row.lit-first.lit-last .drop-wash { border-radius: 8px; }
+.drop-wash.on { opacity: 1; transition: opacity var(--light-in); }
+@starting-style { .drop-wash.on { opacity: 0; } }
+.drop-wash.first { border-top-width: 1px; border-radius: 8px 8px 0 0; }
+.drop-wash.last { border-bottom-width: 1px; border-radius: 0 0 8px 8px; }
+.drop-wash.first.last { border-radius: 8px; }
 
 /* One row's own light, inside the box: the childless task a drop would go
  * under, or the task being moved. That one stays where it was, greyed, so you
@@ -1109,11 +1122,13 @@ body.dragging .row:hover { background: none; }
 .row-wash {
   position: absolute;
   inset: 2px 3px 2px var(--row-x);
+  transform: translateX(-0.5px);
   z-index: -1;
   pointer-events: none;
   border-radius: 8px;
+  transition: background-color var(--light-out);
 }
-.row.drop-leaf .row-wash { background: var(--drop-row); }
+.row.drop-leaf .row-wash { background: var(--drop-row); transition: background-color var(--light-in); }
 .row.lifted .row-wash { background: var(--lifted); }
 .row.lifted.lit .row-wash { background: var(--lifted-lit); }
 .row.lifted-back .row-wash { background: var(--lifted-back); }
@@ -1123,16 +1138,23 @@ body.dragging .row .zoom { opacity: 0; }
 /* The one task the drop goes under wears the app icon's gold ring: its ring, or
  * its disc when it's folded, or a ring drawn round a childless one's dot. The
  * project itself, which has no bullet, turns its title gold. */
-.row.drop-parent .bullet.parent::before { border-color: var(--brass); }
-.row.drop-parent .bullet.parent.collapsed::before { background: var(--brass); }
-.row.drop-parent .bullet.leaf::before {
+body.dragging .bullet::before,
+body.dragging .scope-title {
+  transition: border-color var(--light-out), background-color var(--light-out), color var(--light-out);
+}
+body.dragging .bullet.leaf::before {
   content: '';
   position: absolute;
   inset: 5px;
   border-radius: 50%;
-  border: 2px solid var(--brass);
+  border: 2px solid transparent;
 }
-.scope-title.drop-parent { color: var(--brass); }
+body.dragging .row.drop-parent .bullet::before {
+  border-color: var(--brass);
+  transition: border-color var(--light-in), background-color var(--light-in);
+}
+body.dragging .row.drop-parent .bullet.parent.collapsed::before { background: var(--brass); }
+body.dragging .scope-title.drop-parent { color: var(--brass); transition: color var(--light-in); }
 
 /* Drop *between*: an insertion line at the row's top or bottom edge. Its left
  * edge starts at --drop-x — the indent of the level the pointer picked — so the

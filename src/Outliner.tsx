@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { exportTree, parseTree, saveTree } from './storage'
 import { putTree } from './api'
+import { useFadingBoxes } from './useFadingBoxes'
 import { dropLook, dropTargetAt, measureRows, type DropTarget } from './dropTarget'
 import {
   commitAndAddSiblingEdit,
@@ -1335,6 +1336,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
   // shown collapsed — never its children, even when dragging a parent.
   const dragNode = dragId ? byId(shownTree, dragId) : undefined
   const lit = dropLook(drop, dragId, tree, rows)
+  const boxes = useFadingBoxes(lit, lit && (lit.depth === null ? 'all' : rows[lit.first].id))
 
   const canGoBack = nav.i > 0
   const canGoForward = nav.i < nav.stack.length - 1
@@ -1750,8 +1752,6 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   (rippleDelay !== undefined ? ' ripple' : '') +
                   (lineHere ? ` drop-${lineHere.side}` : '') +
                   (isLit ? ' lit' : '') +
-                  (isLit && i === lit.first ? ' lit-first' : '') +
-                  (isLit && i === lit.last ? ' lit-last' : '') +
                   (isLifted ? ' lifted' : '') +
                   (isParent ? ' drop-parent' : '') +
                   (isParent && lit?.leaf ? ' drop-leaf' : '') +
@@ -1761,19 +1761,33 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   {
                     paddingLeft: flat ? ROW_PAD : ROW_PAD + depth * INDENT,
                     ...(rippleDelay !== undefined ? { ['--ripple-delay' as string]: `${rippleDelay}ms` } : {}),
-                    // The box and a row's own light both start on the guide
-                    // they hang from, or near the list's edge at the top level.
+                    // A row's own light starts on the guide it hangs from, or
+                    // near the list's edge at the top level. So does a box.
                     ...(dragId
-                      ? {
-                          ['--box-x' as string]: `${lit?.depth ? GUIDE_X0 + (lit.depth - 1) * INDENT - 0.5 : 0}px`,
-                          ['--row-x' as string]: `${depth ? GUIDE_X0 + (depth - 1) * INDENT - 0.5 : 3}px`,
-                        }
+                      ? { ['--row-x' as string]: `${depth ? GUIDE_X0 + (depth - 1) * INDENT : 3}px` }
                       : {}),
                     ...(dropIndent !== null ? { ['--drop-x' as string]: `${dropIndent}px` } : {}),
                   } as React.CSSProperties
                 }
               >
-                {dragId && <span className="drop-wash" aria-hidden />}
+                {dragId &&
+                  boxes.map(
+                    (b) =>
+                      i >= b.look.first &&
+                      i <= b.look.last && (
+                        <span
+                          key={b.id}
+                          className={
+                            'drop-wash' +
+                            (b.lit ? ' on' : '') +
+                            (i === b.look.first ? ' first' : '') +
+                            (i === b.look.last ? ' last' : '')
+                          }
+                          style={{ left: b.look.depth ? GUIDE_X0 + (b.look.depth - 1) * INDENT : 1 }}
+                          aria-hidden
+                        />
+                      ),
+                  )}
                 {dragId && <span className="row-wash" aria-hidden />}
                 {/* Nesting guides: one vertical line per level of ancestry, so
                     you can read what belongs under what without counting indent. */}
@@ -1786,7 +1800,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
                       className={
                         'guide' +
                         (isLit && !lit.leaf && lit.depth === d && i > lit.first ? ' lit' : '') +
-                        (isLit && lit.depth === d + 1 ? ' edge' : '')
+                        (boxes.some((b) => b.look.depth === d + 1 && i >= b.look.first && i <= b.look.last)
+                          ? ' edge'
+                          : '')
                       }
                       style={{ left: GUIDE_X0 + d * INDENT }}
                       aria-hidden

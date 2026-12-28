@@ -37,35 +37,36 @@ const at = (lane: number, y: number, dragging = 'c') =>
 test('the middle half of a row nests into it', () => {
   // 0.25–0.75 of the row's height is the 'into' band. Row `a` spans 0–32, so
   // its middle is 8–24.
-  expect(at(100, 16)?.mode).toBe('into')
-  expect(at(100, 16)?.id).toBe('a')
+  expect(at(1, 16)?.mode).toBe('into')
+  expect(at(1, 16)?.id).toBe('a')
 })
 
 test('the top and bottom quarters are insertion gaps, not nests', () => {
   // Above the middle band of `b` (32–64): the gap between `a` and `b`.
-  expect(at(100, 34)?.mode).toBe('after')
+  expect(at(1, 34)?.mode).toBe('after')
   // Below it: the gap between `b` and `c`.
-  expect(at(100, 62)?.mode).toBe('after')
+  expect(at(1, 62)?.mode).toBe('after')
 })
 
 test("the dragged row's own slot offers to put it back", () => {
   // Dropping on the slim slot the lifted row still holds is a no-op return,
   // never a move — the one target that must not be confused with a real drop.
-  expect(at(100, 80, 'c')).toEqual({ id: 'c', mode: 'return' })
+  expect(at(1, 80, 'c')).toEqual({ id: 'c', mode: 'return' })
 })
 
 test('a row is never nested into its own descendant', () => {
   // The children stay on screen and travel with the row, so hovering one means
   // putting the row back, never a cycle.
-  expect(at(100, 48, 'a')).toEqual({ id: 'a', mode: 'return' })
+  expect(at(1, 48, 'a')).toEqual({ id: 'a', mode: 'return' })
 })
 
 test('the lane picks the level in a gap', () => {
   // Below `b` (depth 1): lane 0 outdents to the root list, 1 is beside `b`, and
-  // deeper stops there. Going inside childless `b` is a drop onto its row.
+  // deeper goes inside it, exactly as a drop onto its row does.
   expect(at(0, 62)?.depth).toBe(0)
   expect(at(1, 62)?.depth).toBe(1)
-  expect(at(9, 62)?.depth).toBe(1)
+  expect(at(2, 62)).toEqual(at(1, 48))
+  expect(at(2, 62)).toMatchObject({ id: 'b', mode: 'into' })
 })
 
 test('under an open task the gap is its first child, whatever the lane', () => {
@@ -75,7 +76,7 @@ test('under an open task the gap is its first child, whatever the lane', () => {
 test('a pointer past the last row hits nothing', () => {
   // Below every row box: no target rather than the nearest one, so releasing in
   // empty space cancels instead of dropping somewhere arbitrary.
-  expect(at(100, 500)).toBeNull()
+  expect(at(1, 500)).toBeNull()
 })
 
 const look = (lane: number, y: number, dragging = 'c') =>
@@ -113,4 +114,11 @@ test('the ring and the line are where the drop lands', () => {
         const before = visible.slice(0, cut).filter((v) => v.id !== dragging)
         expect(order.indexOf(dragging)).toBe(before.length)
       }
+})
+
+test('under a folded task the gap is never inside it', () => {
+  const shut = tree.map((n) => (n.id === 'a' ? { ...n, collapsed: true } : n))
+  const rows = visible.filter((v) => v.id !== 'b')
+  const boxes = rows.map((r, i) => ({ id: r.id, top: i * 32, bottom: i * 32 + 32, left: 0, height: 32 }))
+  expect(dropTargetAt(9, 30, 'c', shut, rows, boxes)).toMatchObject({ id: 'a', mode: 'after', depth: 0 })
 })

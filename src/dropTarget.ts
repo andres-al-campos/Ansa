@@ -53,8 +53,8 @@ export interface RowHit {
  * Resolve the pointer position to a drop target: which row, and which of its
  * three bands. The middle half nests into it, as its first child. The top and
  * bottom quarters are the gaps above and below, where `lane` (see laneAt) picks
- * the level, so one gap can mean beside the row above or beside any of the
- * tasks that one is under.
+ * the level, so one gap can mean inside the row above, beside it, or beside any
+ * of the tasks that one is under.
  *
  * Hovering the lifted item's own slot returns 'return' — drop there to put it
  * back untouched. So does hovering anything under it, so cycles can't arise.
@@ -77,15 +77,12 @@ export function dropTargetAt(
   const at = visible.findIndex((v) => v.id === hit.id)
   if (at < 0) return null
   const rel = (clientY - hit.top) / hit.height
-  if (rel >= 0.25 && rel <= 0.75) {
-    const folded = !!byId(tree, hit.id)?.collapsed && childrenOf(tree, hit.id).length > 0
-    if (folded) return { id: hit.id, mode: 'into' }
-    return {
-      id: hit.id,
-      mode: 'into',
-      line: { id: hit.id, side: 'after', depth: visible[at].depth + 1 },
-    }
-  }
+  const folded = (id: NodeId) => !!byId(tree, id)?.collapsed && childrenOf(tree, id).length > 0
+  const into = ({ id, depth }: HitRow): DropTarget =>
+    folded(id)
+      ? { id, mode: 'into' }
+      : { id, mode: 'into', line: { id, side: 'after', depth: depth + 1 } }
+  if (rel >= 0.25 && rel <= 0.75) return into(visible[at])
 
   // A gap. The lifted item is still in `visible`; skip past it when naming the
   // rows either side, or its old level would wrongly bound the drop.
@@ -97,6 +94,9 @@ export function dropTargetAt(
     return { id, mode: 'before', depth: 0, line: { id, side: 'before', depth: 0 } }
   }
   const open = below < rest.length && rest[below].depth > above.depth
+  // A lane right of a childless task, under it, is inside it, as its row is.
+  // Not a folded one: the drop would vanish into rows that aren't showing.
+  if (!open && lane > above.depth && !folded(above.id)) return into(above)
   const depth = depthAtGap(lane, above.depth, open)
   // The line goes where the row lands, which for a shallower level is past the
   // whole subtree this gap is in the middle of.

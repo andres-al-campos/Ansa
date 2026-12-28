@@ -283,6 +283,11 @@ await drive('reorganize-steady', async (page, project) => {
   await page.waitForTimeout(200)
   await page.screenshot({ path: `${OUT}/reorganize-leaf.png` })
   await expect((await texts('.row.drop-parent')) === 'Child B', `the ring is on ${await texts('.row.drop-parent')}`)
+  // Just under Child B, slid right: inside it, the same as its row.
+  await page.mouse.move(from.x + 14, await mid('Child B', 0.9))
+  await page.waitForTimeout(300)
+  await expect((await texts('.row.drop-parent')) === 'Child B', `sliding right under Child B rings ${await texts('.row.drop-parent')}`)
+  await expect((await page.locator('.drop-wash:not(.on)').count()) === 0, 'a box that faded out is still in the page')
   // The gap in Child A and B, one lane left: after all of Parent, line and all.
   const lane = await row(page, 'Parent').locator('.bullet').boundingBox()
   await page.mouse.move(lane.x - 4, await mid('Child A', 0.95))
