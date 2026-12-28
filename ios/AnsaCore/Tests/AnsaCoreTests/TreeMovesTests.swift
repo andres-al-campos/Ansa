@@ -229,50 +229,31 @@ private let guideX0 = 32.0
 private let indentPx = 24.0
 private func guideX(_ d: Double) -> Double { guideX0 + d * indentPx }
 
-@Suite("depthAtGap")
-struct DepthAtGapTests {
-    func at(_ x: Double, _ above: Int?, _ below: Int?) -> Int {
-        TreeOps.depthAtGap(
-            clientX: x, aboveDepth: above, belowDepth: below,
-            guideX0: guideX0, indent: indentPx)
+@Suite("The level a drop lands at")
+struct LaneTests {
+    private func lane(_ x: Double, from lane: Int) -> Int {
+        TreeOps.laneAt(x: x, lane: lane, guideX0: guideX0, indent: indentPx)
     }
 
-    @Test("rounds the pointer X to the nearest indent stop")
-    func rounds() {
-        #expect(at(guideX(0), 2, 0) == 0)
-        #expect(at(guideX(1), 2, 0) == 1)
-        #expect(at(guideX(2), 2, 0) == 2)
+    @Test("the space between two guides is a level")
+    func lanes() {
+        #expect(lane(guideX(0) - 12, from: 5) == 0)
+        #expect(lane(guideX(0) + 12, from: 5) == 1)
+        #expect(lane(guideX(1) + 12, from: 5) == 2)
+        #expect(lane(-500, from: 5) == 0)
     }
 
-    @Test("lets you nest one level under the row above, no deeper")
-    func nestOne() {
-        #expect(at(guideX(9), 1, 0) == 2)
+    @Test("a row dragged by its bullet holds its level a few points either way")
+    func sticky() {
+        for wobble in [-6.0, -1, 0, 1, 6] { #expect(lane(guideX(2) + wobble, from: 2) == 2) }
     }
 
-    @Test("will not go shallower than the top level")
-    func floorAtZero() {
-        #expect(at(guideX0 - 200, 2, 1) == 0)
-    }
-
-    @Test("lets a row outdent in place, past the row below it")
-    func outdentInPlace() {
-        // Clamping to the row below made depth 0 unreachable in every gap inside
-        // a parent, so promoting a child meant dragging it past that parent's
-        // whole subtree.
-        #expect(at(guideX(0), 1, 1) == 0)
-        // The row above still bounds how deep you can go.
-        #expect(at(guideX(9), 1, 1) == 2)
-    }
-
-    @Test("at the top of the list (no row above) cannot nest")
-    func topOfList() {
-        #expect(at(guideX(5), nil, 0) == 0)
-    }
-
-    @Test("at the end of the list (no row below) can drop to depth 0")
-    func endOfList() {
-        #expect(at(guideX0 - 200, 2, nil) == 0)
-        #expect(at(guideX(3), 2, nil) == 3)
+    @Test("a gap takes the lane, no deeper than beside the row above")
+    func gap() {
+        #expect(TreeOps.depthAtGap(lane: 0, aboveDepth: 2, aboveOpen: false) == 0)
+        #expect(TreeOps.depthAtGap(lane: 9, aboveDepth: 2, aboveOpen: false) == 2)
+        #expect(TreeOps.depthAtGap(lane: 0, aboveDepth: 1, aboveOpen: true) == 2)
+        #expect(TreeOps.depthAtGap(lane: 5, aboveDepth: nil, aboveOpen: false) == 0)
     }
 }
 

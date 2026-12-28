@@ -22,6 +22,8 @@ final class ReorderDrag {
     private(set) var point: CGPoint = .zero
     /// Where the row would land if released now.
     var target: TreeOps.DropTarget?
+    /// The level the finger's X last asked for. See `TreeOps.laneAt`.
+    @ObservationIgnored var lane = 0
 
     /// Row frames in global space, keyed by id, refreshed as rows lay out.
     ///
@@ -76,7 +78,8 @@ final class ReorderDrag {
         }
     }
 
-    func begin(_ id: NodeId, at finger: CGPoint) {
+    func begin(_ id: NodeId, at finger: CGPoint, depth: Int) {
+        lane = depth
         point = finger
         dragging = id
         target = nil

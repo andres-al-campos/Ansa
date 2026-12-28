@@ -7,15 +7,20 @@ import SwiftUI
 
 /// How one row looks while something is being dragged.
 struct DragLook: Equatable {
-    /// A row's place in a run of rows drawn as one shape.
-    struct Run: Equatable {
+    /// A row's place in the box around the group the drop would join.
+    struct Box: Equatable {
         let first: Bool
         let last: Bool
+        /// The box's left edge: just outside its parent's bullet.
+        let left: CGFloat
     }
-    /// In the group the drop would join.
-    var lit: Run?
-    /// Part of what is being moved.
-    var lifted: Run?
+    var box: Box?
+    /// The task the drop goes under. It wears the app icon's gold ring.
+    var isParent = false
+    /// That task is childless, so its own row lights inside the box.
+    var isLeaf = false
+    /// The task being moved, greyed where it was.
+    var lifted = false
     /// Letting go now would put it back.
     var back = false
 }
@@ -24,44 +29,46 @@ struct DragLook: Equatable {
 /// group lights whole however much of it is scrolled away.
 struct DragGround: View {
     let look: DragLook
+    let depth: Int
+
+    /// A row's own light runs from the guide it hangs from.
+    private var rowLeft: CGFloat {
+        depth == 0 ? 8 : OutlineRow.guideX0 + CGFloat(depth - 1) * OutlineRow.indent + 0.75
+    }
 
     var body: some View {
         ZStack {
-            if let lit = look.lit {
-                slice(lit, radius: 8) { shape in
-                    shape.fill(DropPalette.group)
-                        .overlay(shape.strokeBorder(DropPalette.groupEdge, lineWidth: 1))
-                }
-                .padding(.horizontal, 5)
-                .transition(.opacity)
+            if let box = look.box {
+                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                shape.fill(DropPalette.group)
+                    .overlay(shape.strokeBorder(DropPalette.groupEdge, lineWidth: 1))
+                    // Drawn taller than the row on the sides where the box goes
+                    // on, and cut to the row.
+                    .padding(.top, box.first ? 0 : -16)
+                    .padding(.bottom, box.last ? 0 : -16)
+                    .clipShape(Rectangle())
+                    .padding(.leading, box.left)
+                    .padding(.trailing, 5)
             }
-            if let lifted = look.lifted {
-                slice(lifted, radius: 6) { shape in
-                    shape.fill(
-                        look.lit != nil ? DropPalette.liftedLit
-                            : look.back ? DropPalette.liftedBack : DropPalette.lifted)
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, lifted.first ? 2 : 0)
-                .padding(.bottom, lifted.last ? 2 : 0)
+            if let fill {
+                let left: CGFloat = depth == 0 ? 6 : 0
+                UnevenRoundedRectangle(
+                    topLeadingRadius: left, bottomLeadingRadius: left,
+                    bottomTrailingRadius: 6, topTrailingRadius: 6, style: .continuous)
+                    .fill(fill)
+                    .padding(.vertical, 2)
+                    .padding(.leading, rowLeft)
+                    .padding(.trailing, 8)
             }
         }
-        // As quick as a hover. Keyed to what comes and goes, not to a run's
-        // ends, so nothing is seen to slide between groups.
-        .animation(.easeOut(duration: 0.09), value: look.lit != nil)
-        .animation(.easeOut(duration: 0.09), value: look.back)
     }
 
-    /// One row's slice of a rounded box: drawn taller than the row on the sides
-    /// where the run goes on, and cut to the row.
-    private func slice(
-        _ run: DragLook.Run, radius: CGFloat,
-        @ViewBuilder _ draw: (RoundedRectangle) -> some View
-    ) -> some View {
-        draw(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .padding(.top, run.first ? 0 : -2 * radius)
-            .padding(.bottom, run.last ? 0 : -2 * radius)
-            .clipShape(Rectangle())
+    private var fill: Color? {
+        if look.lifted {
+            return look.box != nil ? DropPalette.liftedLit
+                : look.back ? DropPalette.liftedBack : DropPalette.lifted
+        }
+        return look.isLeaf ? DropPalette.leaf : nil
     }
 }
 

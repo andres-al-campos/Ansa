@@ -30,16 +30,13 @@ private let visible: [TreeOps.HitRow] = [
 
 private let boxes = TreeOps.rowBoxes(visible, rowHeight: 32)
 
-// The geometry the web component passes in, from GEOMETRY in Outliner.tsx.
-// Kept at the web's values so the ported expectations mean the same thing; the
-// phone's own indent is narrower and is supplied by the view.
-private let guideX0 = 37.0
-private let indentStep = 24.0
-
-private func at(_ x: Double, _ y: Double, _ dragging: NodeId = "c") -> TreeOps.DropTarget? {
+private func at(_ lane: Int, _ y: Double, _ dragging: NodeId = "c") -> TreeOps.DropTarget? {
     TreeOps.dropTargetAt(
-        x: x, y: y, dragging: dragging, tree: dropFixture(),
-        visible: visible, boxes: boxes, guideX0: guideX0, indent: indentStep)
+        lane: lane, y: y, dragging: dragging, tree: dropFixture(), visible: visible, boxes: boxes)
+}
+
+private func look(_ lane: Int, _ y: Double, _ dragging: NodeId = "c") -> TreeOps.DropLook? {
+    TreeOps.dropLook(at(lane, y, dragging), dragging: dragging, tree: dropFixture(), visible: visible)
 }
 
 @Suite("The drag hit-test")
@@ -99,73 +96,62 @@ struct DropTargetTests {
         #expect(at(100, 2)?.line?.above == true)
     }
 
-    @Test("the group that lights is the new parent and everything under it")
-    func groupIsParentAndSubtree() {
-        #expect(TreeOps.dropGroup(at(100, 16), visible) == 0...1)  // into a
-        #expect(TreeOps.dropGroup(at(500, 62), visible) == 0...1)  // beside b, in a
-        #expect(TreeOps.dropGroup(at(0, 62), visible) == 0...2)  // the top level
-        #expect(TreeOps.dropGroup(at(100, 80, "c"), visible) == nil)  // put back
+    @Test("the box holds the new siblings, and one task gets the ring")
+    func boxAndRing() {
+        let a = TreeOps.DropLook(rows: 0...1, depth: 0, parent: "a", leaf: false)
+        #expect(look(1, 16) == a)  // into a
+        #expect(look(1, 62) == a)  // beside b
+        #expect(look(0, 62) == .init(rows: 0...2, depth: nil, parent: nil, leaf: false))
+        #expect(look(1, 80) == nil)  // put back
     }
 
-    @Test("the group's first row is where the drop lands")
-    func groupAgreesWithTheMove() {
-        for y in stride(from: 1.0, to: 64, by: 2) {
-            for x in [0.0, 61, 500] {
-                guard let target = at(x, y), let group = TreeOps.dropGroup(target, visible),
-                      let op = TreeOps.dropOp(dropFixture(), "c", target, scope: nil) else { continue }
-                let parent = TreeOps.byId(TreeOps.applyOp(dropFixture(), op).tree, "c")?.parentId
-                #expect(parent == nil ? group == 0...2 : visible[group.lowerBound].id == parent)
+    @Test("over a childless task the box stays on the group around it")
+    func leafKeepsTheBox() {
+        #expect(look(1, 48) == .init(rows: 0...1, depth: 0, parent: "b", leaf: true))
+    }
+
+    @Test("the ring and the line are where the drop lands")
+    func drawnWhereItLands() {
+        for dragging in ["b", "c"] {
+            for lane in 0...2 {
+                for y in stride(from: 1.0, to: 96, by: 2) {
+                    guard let target = at(lane, y, dragging), let look = look(lane, y, dragging),
+                          let line = target.line,
+                          let op = TreeOps.dropOp(dropFixture(), dragging, target, scope: nil)
+                    else { continue }
+                    let next = TreeOps.applyOp(dropFixture(), op).tree
+                    #expect(TreeOps.byId(next, dragging)?.parentId == look.parent)
+                    var order: [NodeId] = []
+                    func walk(_ p: NodeId?) {
+                        for n in TreeOps.childrenOf(next, p) { order.append(n.id); walk(n.id) }
+                    }
+                    walk(nil)
+                    let cut = visible.firstIndex { $0.id == line.id }! + (line.above ? 0 : 1)
+                    let before = visible.prefix(cut).filter { $0.id != dragging }
+                    #expect(order.firstIndex(of: dragging) == before.count)
+                }
             }
         }
     }
 
-    @Test("the touch x picks the depth in a gap")
-    func xPicksDepth() {
-        // The gap below `b` (depth 1) spans depth 0 to depth 1: 0 outdents to
-        // the root list and 1 is a sibling of `b`. Far left and far right clamp
-        // to those ends, which is what the insertion line's indent shows.
+    @Test("the lane picks the level in a gap")
+    func lanePicksDepth() {
+        // Below `b`: 0 outdents to the root list, 1 is beside `b`, and deeper
+        // stops there. Going inside childless `b` is a drop onto its row.
         #expect(at(0, 62)?.depth == 0)
-        #expect(at(500, 62)?.depth == 1)
+        #expect(at(1, 62)?.depth == 1)
+        #expect(at(9, 62)?.depth == 1)
     }
 
-    @Test("a gap under a leaf will not nest into it")
-    func leafGapStopsAtSibling() {
-        // `b` has no children, so its gap tops out at `b`'s own depth. Making
-        // something a child of `b` is the `into` drop — onto the row itself —
-        // and nothing else, which is what keeps the gap's bands wide enough to
-        // hit with a thumb. See `deepestAtGap`.
-        #expect(at(9999, 62)?.depth == 1)
-        #expect(at(9999, 62)?.id == "b")
+    @Test("under an open task the gap is its first child, whatever the lane")
+    func openTaskTakesFirstChild() {
+        for lane in [0, 1, 9] { #expect(at(lane, 34)?.depth == 1) }
     }
 
-    @Test("a gap under a parent does offer one level deeper")
-    func parentGapOffersChildDepth() {
-        // `a` already has `b`, so the gap below `a` can mean "another child of
-        // `a`". This is the half of the rule that survives: the offer is there
-        // when the row above has demonstrated it takes children.
-        #expect(at(9999, 34)?.depth == 1)
-        #expect(at(9999, 34)?.id == "a")
-    }
-
-    @Test("a parent whose only child is the row in flight counts as a leaf")
+    @Test("a parent whose only child is the row in flight counts as childless")
     func liftedChildDoesNotCount() {
-        // Dragging `b` — `a`'s only child — leaves `a` childless the moment the
-        // drop lands, so the gap under `a` must not still offer "another child
-        // of `a`". It would be a depth the tree cannot hold once `b` leaves.
-        //
-        // Probed from `a`'s own bottom quarter (24–32) rather than `b`'s top
-        // quarter: `b` is the lifted row, and its whole box answers `return`.
-        #expect(at(9999, 30, "b")?.depth == 0)
-        #expect(at(9999, 30, "b")?.id == "a")
-    }
-
-    @Test("the shallow end is never restricted")
-    func outdentAlwaysReachable() {
-        // Depth 0 is offered at every gap regardless of what sits above it.
-        // With the deep end now conditional, dragging left in a gap is the
-        // only way to outdent, so it must always be there.
-        #expect(at(0, 34)?.depth == 0)
-        #expect(at(0, 62)?.depth == 0)
+        #expect(at(9, 30, "b")?.depth == 0)
+        #expect(at(9, 30, "b")?.id == "a")
     }
 
     @Test("a touch past the last row hits nothing")

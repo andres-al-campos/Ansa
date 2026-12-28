@@ -7,9 +7,9 @@
 /// op the server applies somewhere else. The lookups and progress in Tree.swift
 /// can be wrong and merely look wrong; these can be wrong and corrupt.
 ///
-/// `moveRow` and `depthAtGap` serve pointer-drag on the web and have no caller
-/// on the phone yet. Ported anyway so the Swift and the TypeScript suites stay
-/// case-for-case comparable, which is the thing that keeps the two in step.
+/// `moveRow` serves the web and has no caller on the phone yet. Ported anyway so
+/// the Swift and the TypeScript suites stay case-for-case comparable, which is
+/// the thing that keeps the two in step.
 
 import Foundation
 
@@ -301,44 +301,31 @@ extension TreeOps {
     public enum MoveDirection: String, Sendable { case up, down }
     public enum DropSide: String, Codable, Sendable { case before, after }
 
-    /// The indent level a drop lands at, given the pointer's X and the rows
-    /// framing the gap. Clamped to the range `deepestAtGap` allows, and no
-    /// shallower than the top of the current scope.
+    /// Which level the finger's X asks for. The space between two nesting guides
+    /// is a lane: left of the first guide is level 0, between the first and
+    /// second is level 1. `x` is from the rows' left edge.
     ///
-    /// There is deliberately no floor at the row *below* the gap. That floor
-    /// made an in-place outdent impossible: every gap inside a parent has one of
-    /// that parent's own children below it, so a child could never reach depth 0
-    /// without being dragged past its parent's entire subtree.
-    public static func depthAtGap(
-        clientX: Double, aboveDepth: Int?, belowDepth: Int?,
-        aboveHasChildren: Bool = true, guideX0: Double, indent: Double
-    ) -> Int {
-        let maxD = deepestAtGap(
-            aboveDepth: aboveDepth, belowDepth: belowDepth,
-            aboveHasChildren: aboveHasChildren)
-        let raw = Int(((clientX - guideX0) / indent).rounded())
-        return max(0, min(maxD, raw))
+    /// `lane` is the level it was in, which it keeps until the finger is clearly
+    /// out. A bullet sits right on a guide, where two lanes meet, so without that
+    /// a row dragged straight down by its bullet would flicker between two
+    /// levels. `laneAt` in `shared/tree.ts`.
+    public static func laneAt(x: Double, lane: Int, guideX0: Double, indent: Double) -> Int {
+        let stick = 1.0 / 3
+        let at = (x - guideX0) / indent + 1
+        if at >= Double(lane) - stick, at <= Double(lane + 1) + stick { return lane }
+        return max(0, Int(at.rounded(.down)))
     }
 
-    /// The deepest level a gap will accept.
+    /// The level a drop in a gap lands at: the lane, but never deeper than
+    /// beside the row above. Under an open task's own row there is one answer
+    /// whatever the lane, its first child. Going inside a childless or folded
+    /// task is a drop onto its row, never into a gap.
     ///
-    /// One deeper than the row above only when that row *already* has children.
-    /// Under a leaf, becoming its child is exclusively the `into` drop — drag
-    /// onto the row itself. The reason is that on a phone the X axis is read
-    /// through a thumb: every extra legal depth in a gap is another 20pt band
-    /// to hit, and "child of a leaf" is the one meaning that has an unambiguous
-    /// gesture of its own. Dropping it from the gap costs nothing and makes the
-    /// remaining bands wider.
-    ///
-    /// The shallow end is never restricted — depth 0 is offered at every gap.
-    /// That is what makes an outdent reachable in place, and with this rule it
-    /// is also the *only* way to outdent, so the drop indicator has to show
-    /// where the shallow end is and not just the deep one.
-    public static func deepestAtGap(
-        aboveDepth: Int?, belowDepth: Int?, aboveHasChildren: Bool = true
-    ) -> Int {
-        guard let aboveDepth else { return belowDepth ?? 0 }
-        return aboveHasChildren ? aboveDepth + 1 : aboveDepth
+    /// There is no floor at the row *below* the gap: a shallower drop lands
+    /// after the ancestor at that level, so a row can outdent in place.
+    public static func depthAtGap(lane: Int, aboveDepth: Int?, aboveOpen: Bool) -> Int {
+        guard let aboveDepth else { return 0 }
+        return aboveOpen ? aboveDepth + 1 : min(lane, aboveDepth)
     }
 
     /// Resolve a depth-aware drop into a concrete move. `anchorId` is the

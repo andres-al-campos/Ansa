@@ -15,7 +15,9 @@ enum DropPalette {
         dark: Color(red: 0.827, green: 0.643, blue: 0.361))
 
     /// The lit group's fill and outline: the web's `--drop-fill`, `--drop-edge`.
-    static let group = nest.opacity(0.2)
+    static let group = nest.opacity(0.14)
+    /// The childless task a drop would go under: the web's `--drop-row`.
+    static let leaf = nest.opacity(0.22)
     static let groupEdge = nest.opacity(0.75)
 
     /// The old place, the same while it's about to be put back, and the same
@@ -24,8 +26,8 @@ enum DropPalette {
     static let lifted = grey.opacity(0.2)
     static let liftedBack = grey.opacity(0.3)
     static let liftedLit = Color(
-        light: Color(red: 0.867, green: 0.847, blue: 0.808),
-        dark: Color(red: 0.212, green: 0.200, blue: 0.180))
+        light: Color(red: 0.898, green: 0.882, blue: 0.855),
+        dark: Color(red: 0.200, green: 0.188, blue: 0.169))
     private static let grey = Color(
         light: Color(red: 0.424, green: 0.463, blue: 0.525),
         dark: Color(red: 0.596, green: 0.631, blue: 0.690))

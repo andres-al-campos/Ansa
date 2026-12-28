@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 18:30, at 1.0.1.
+Updated 2026-12-27 19:41, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -9,10 +9,15 @@ another branch, and reorder projects and pins.
 
 - Web drag: hold or drag a row by its bullet; drop on the top quarter of a row
   (before), the middle (into, as first child) or the bottom quarter (after)
-- In a gap, the pointer's horizontal position picks the depth
-- The whole group the task would join lights up, the new parent and
-  everything under it, and a line marks the exact spot
-- The dragged task stays in place, greyed; dropping it there cancels
+- In a gap, the space between two vertical lines is a level: slide left past a
+  group's line to leave that group. The first gap inside an open task is always
+  its first child, and only a drop on a childless task's row goes inside it
+- The group the task would join is boxed, from the new parent's bullet, and a
+  blue line marks where it lands, past the whole group when it leaves one. Over
+  a childless task the box stays on the group around it and only that row
+  lights, so dragging down a list doesn't blink
+- One gold ring, on the task it would go under, or a gold project title
+- The dragged task stays in place, greyed and folded; dropping it there cancels
 - Holding over a folded task opens it
 - The carried card rides just right of the pointer or finger, clear of the
   line's dot. On iOS it rises above the finger near the right edge
@@ -33,16 +38,20 @@ Preconditions: `./build.sh web --no-auth` running.
   the middle of Parent, and checks it lands as Parent's first child. Also
   checks which rows light and grey, that dropping on the old place moves
   nothing, and that holding over a folded task opens it.
+- `npm run drive -- reorganize-steady`: drags past childless tasks and checks
+  the box never changes and one ring shows, then leaves a group by sliding left,
+  and carries a group, which folds and opens again where it lands.
 - `npm run drive -- reorganize-keys`: ⌥↑ moves Child B above Child A,
   Shift+Tab outdents it, and both survive a reload.
-- `ios/build.sh drive reorganize` (~60s, simulator): long-presses Three's
+- `ios/build.sh drive reorganize` (~100s, simulator): long-presses Three's
   bullet, drags it above One, and checks the order on the Worker. Then drops a
-  task on its own child (nothing moves), and holds one over a folded task until
-  it opens and drops it inside.
+  task where its own child was (nothing moves), holds one over a folded task
+  until it opens and drops it inside, slides one left out of its group, and
+  drops one into a childless task.
 
 Last driven 2026-12-27, web; 2026-12-27, iOS: ✓, and ✗ against a build whose
 long press didn't pick the row up. Not driven: card, sidebar and pin
-reordering; iOS indent steps and edge scrolling.
+reordering; iOS edge scrolling.
 
 The iOS drive can't see a drag that loses to the List's scroll: injected
 touches skip that arbitration (see the row's `armGesture` in OutlineView.swift), and

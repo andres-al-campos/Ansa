@@ -1016,7 +1016,8 @@ struct OutlineView: View {
     private func outline(
         for scope: NodeId?, interactive: Bool, restoring: ScrollAnchor?
     ) -> some View {
-        let looks = interactive ? dragLooks : [:]
+        let drop = interactive ? dropLook : nil
+        let looks = interactive ? dragLooks(drop) : [:]
         return ScrollViewReader { proxy in
         List {
             ForEach(rows(of: scope).map { DrawnRow(id: interactive ? viewId($0.node.id) : $0.node.id, node: $0.node, depth: $0.depth) }) { row in
@@ -1059,7 +1060,9 @@ struct OutlineView: View {
                     onDelete: { if interactive { delete(row.node.id) } },
                     onZoom: { if interactive { setScope(row.node.id) } },
                     guides: AnyView(
-                        guideSegments(for: row.node.id, in: rows(of: scope))),
+                        guideSegments(
+                            for: row.node.id, in: rows(of: scope),
+                            lit: drop?.leaf == false ? drop?.parent : nil)),
                     screenWidth: slabWidth)
                     // The row owns its vertical spacing, and `List`'s own
                     // row insets are zeroed below, so the row frame *is* the
@@ -1683,7 +1686,8 @@ struct OutlineView: View {
         func walk(_ parentId: NodeId?, _ depth: Int) {
             for child in TreeOps.childrenOf(tree, parentId) {
                 out.append((child, depth))
-                if !child.collapsed { walk(child.id, depth + 1) }
+                // A task folds while it's carried, so there is less to drag past.
+                if !child.collapsed, child.id != drag.dragging { walk(child.id, depth + 1) }
             }
         }
         walk(scope, 0)
@@ -2432,7 +2436,8 @@ struct OutlineView: View {
         // A sentinel is not a tree node — dragging one would let
         // `endDrag` emit a move op against an id the tree does not have.
         guard !isSentinel(id), touch.claimCarry() else { return }
-        drag.begin(id, at: touch.finger)
+        let depth = hitRows.first { $0.id == id }?.depth ?? 0
+        withAnimation(.easeOut(duration: 0.2)) { drag.begin(id, at: touch.finger, depth: depth) }
         liftHaptic.impactOccurred()
         // Warmed for the ticks that follow. The first `impactOccurred` on a
         // cold generator is the one that arrives late, and during a drag that
@@ -2449,16 +2454,12 @@ struct OutlineView: View {
     private func dragMoved(_ point: CGPoint) {
         guard let dragging = drag.dragging else { return }
         drag.moved(to: point)
-        let left = rowsLeft
+        drag.lane = TreeOps.laneAt(
+            x: Double(point.x - rowsLeft), lane: drag.lane,
+            guideX0: Double(OutlineRow.guideX0), indent: Double(OutlineRow.indent))
         let next = TreeOps.dropTargetAt(
-            x: Double(point.x - left),
-            y: Double(point.y),
-            dragging: dragging,
-            tree: tree,
-            visible: hitRows,
-            boxes: boxes,
-            guideX0: Double(OutlineRow.guideX0),
-            indent: Double(OutlineRow.indent))
+            lane: drag.lane, y: Double(point.y), dragging: dragging,
+            tree: tree, visible: hitRows, boxes: boxes)
         // Haptic on every change of target, not just of depth: crossing from a
         // nest into a gap is as much a change of meaning as changing level, and
         // the indicator moves for both.
@@ -2483,30 +2484,38 @@ struct OutlineView: View {
 
     /// Release: apply the drop, then clear every piece of drag state together.
     private func endDrag() {
-        defer { drag.end() }
         guard let dragging = drag.dragging, let target = drag.target,
-              let op = TreeOps.dropOp(tree, dragging, target, scope: scope) else { return }
+              let op = TreeOps.dropOp(tree, dragging, target, scope: scope) else {
+            // Put back: a group that folded for the drag opens again in place.
+            return withAnimation(.easeOut(duration: 0.2)) { drag.end() }
+        }
+        defer { drag.end() }
         // Landed. Distinct from the ticks along the way, so a release that
         // moved something feels different from one that let go over nothing.
         liftHaptic.impactOccurred(intensity: 0.7)
         apply(op)
     }
 
+    /// What the live drop lights, or nil when nothing would move.
+    private var dropLook: TreeOps.DropLook? {
+        guard let id = drag.dragging else { return nil }
+        return TreeOps.dropLook(drag.target, dragging: id, tree: tree, visible: hitRows)
+    }
+
     /// How each row looks during the drag, by id. Empty when nothing is carried.
-    private var dragLooks: [NodeId: DragLook] {
+    private func dragLooks(_ drop: TreeOps.DropLook?) -> [NodeId: DragLook] {
         guard let id = drag.dragging else { return [:] }
-        let shown = hitRows
-        guard let at = shown.firstIndex(where: { $0.id == id }) else { return [:] }
-        let lifted = at...TreeOps.lastUnder(at, shown)
-        let lit = TreeOps.dropGroup(drag.target, shown)
-        func run(_ range: ClosedRange<Int>?, _ i: Int) -> DragLook.Run? {
-            guard let range, range.contains(i) else { return nil }
-            return .init(first: i == range.lowerBound, last: i == range.upperBound)
-        }
+        let left = drop?.depth.map { OutlineRow.guideX0 + CGFloat($0) * OutlineRow.indent - 14 }
         var looks: [NodeId: DragLook] = [:]
-        for (i, row) in shown.enumerated() {
-            looks[row.id] = DragLook(
-                lit: run(lit, i), lifted: run(lifted, i), back: drag.target?.mode == .return)
+        for (i, row) in hitRows.enumerated() {
+            var look = DragLook(lifted: row.id == id, back: drag.target?.mode == .return)
+            if let drop, drop.rows.contains(i) {
+                look.box = .init(
+                    first: i == drop.rows.lowerBound, last: i == drop.rows.upperBound, left: left ?? 5)
+                look.isParent = drop.parent == row.id
+                look.isLeaf = look.isParent && drop.leaf
+            }
+            looks[row.id] = look
         }
         return looks
     }
@@ -2527,7 +2536,7 @@ struct OutlineView: View {
     ///   instead of the other screen's — the two scopes have different depths,
     ///   and a guide is a statement about the list it is drawn in.
     @ViewBuilder private func guideSegments(
-        for id: NodeId, in rows: [(node: Node, depth: Int)]
+        for id: NodeId, in rows: [(node: Node, depth: Int)], lit: NodeId?
     ) -> some View {
         if let i = rows.firstIndex(where: { $0.node.id == id }) {
             let all = TreeOps.guides(rows.map { .init(id: $0.node.id, depth: $0.depth) })
@@ -2551,7 +2560,8 @@ struct OutlineView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(here, id: \.parent) { guide in
                     Rectangle()
-                        .fill(Color.primary.opacity(0.12))
+                        .fill(Color.primary.opacity(guide.parent == lit ? 0.26 : 0.12))
+                        .animation(.easeOut(duration: 0.15), value: guide.parent == lit)
                         .frame(width: 1.5, height: h)
                         .offset(x: OutlineRow.guideX0
                             + CGFloat(guide.depth) * OutlineRow.indent - 0.75)
@@ -2571,33 +2581,8 @@ struct OutlineView: View {
     /// parent, and it is not in the list. So it lights the scope strip above
     /// the list instead — the one element on screen that stands for the root.
     private var litRoot: Bool {
-        guard let target = drag.target else { return false }
-        switch target.mode {
-        case .return: return false
-        case .into: return false
-        case .before, .after: return target.depth == 0
-        }
-    }
-
-    /// The deepest indent the current gap will accept.
-    ///
-    /// The indicator marks the depth the finger picked; this is the far end of
-    /// the range it can pick from. Without it the line's right end is just the
-    /// screen edge and says nothing, so a drag has no way to know it has run
-    /// out of depth short of pushing further right and watching nothing happen.
-    ///
-    /// `.after` anchors to the row above the gap, `.before` to the row below —
-    /// which for `.before` means there is no row above at all, the only case
-    /// that reaches it.
-    private func deepestAtTarget(_ target: TreeOps.DropTarget) -> Int? {
-        guard target.mode == .before || target.mode == .after else { return nil }
-        guard target.mode == .after else { return 0 }
-        guard let above = hitRows.first(where: { $0.id == target.id }) else { return nil }
-        // Same exclusion as the hit-test: the row in flight is leaving, so it
-        // does not make its parent a parent.
-        let hasKids = TreeOps.childrenOf(tree, above.id).contains { $0.id != drag.dragging }
-        return TreeOps.deepestAtGap(
-            aboveDepth: above.depth, belowDepth: nil, aboveHasChildren: hasKids)
+        guard let dropLook else { return false }
+        return dropLook.parent == nil
     }
 
     /// The line showing where the row would land, drawn over the list.
@@ -2622,27 +2607,6 @@ struct OutlineView: View {
             // "between the wrong two rows" — off by one row is the whole
             // question a drop indicator exists to answer.
             let thickness: CGFloat = 3
-            // The range the finger can pick from, drawn faint under the
-            // line itself: left tick at depth 0, right tick at the deepest
-            // this gap allows. The bright line says where the row lands
-            // now; the ticks say how much further either way there is to
-            // go. They matter more since the deep end became conditional —
-            // it is no longer "one past the row above" everywhere, so it
-            // cannot be inferred from the tree's shape at a glance.
-            if let deepest = deepestAtTarget(target) {
-                let x0 = left + OutlineRow.guideX0
-                let xN = x0 + CGFloat(deepest) * OutlineRow.indent
-                Capsule()
-                    .fill(DropPalette.insert.opacity(0.28))
-                    .frame(width: max(thickness, xN - x0), height: thickness)
-                    .offset(x: x0, y: y - thickness / 2)
-                ForEach([x0, xN], id: \.self) { tick in
-                    Capsule()
-                        .fill(DropPalette.insert.opacity(0.55))
-                        .frame(width: 2, height: 11)
-                        .offset(x: tick - 1, y: y - 5.5)
-                }
-            }
             Capsule()
                 .fill(DropPalette.insert)
                 .frame(width: max(0, frame.width - OutlineRow.guideX0
@@ -3592,7 +3556,9 @@ struct OutlineRow: View {
             // Zoom moved to a swipe: it is cheap to undo but replaces the whole
             // screen, and this column sits where a thumb brushes while
             // scrolling. What is left here is undone by repeating the tap.
-            Bullet(hasChildren: hasChildren, collapsed: node.collapsed)
+            Bullet(
+                hasChildren: hasChildren, collapsed: node.collapsed || look.lifted,
+                lit: look.isParent)
                 // The dot is 6pt; a tap target has to be a finger wide
                 // regardless, so the frame is padded out rather than the
                 // mark drawn larger.
@@ -3787,11 +3753,11 @@ struct OutlineRow: View {
         // No row separators — the vertical guides are the only lines in the
         // outline. `List` draws them by default.
         .listRowSeparator(.hidden)
-        // Faded with everything under it while carried, and left in place: it
+        // Faded while carried, and left in place: it
         // shows where it came from, and is where to drop it to put it back.
-        .opacity(look.lifted != nil ? 0.5 : 1)
-        .animation(.easeOut(duration: 0.12), value: look.lifted != nil)
-        .listRowBackground(DragGround(look: look))
+        .opacity(look.lifted ? 0.5 : 1)
+        .animation(.easeOut(duration: 0.12), value: look.lifted)
+        .listRowBackground(DragGround(look: look, depth: depth))
         // No `.contentShape(Rectangle())` here. It makes the whole row a single
         // hit-test target, which swallows taps before they reach the checkbox
         // and the bullet — separate targets are the point of the row. Add it
@@ -3846,6 +3812,11 @@ private struct Checkbox: View {
 private struct Bullet: View {
     let hasChildren: Bool
     let collapsed: Bool
+    /// The task a drop would go under: the app icon's gold ring.
+    var lit = false
+    private var mark: AnyShapeStyle {
+        lit ? AnyShapeStyle(DropPalette.nest) : AnyShapeStyle(.secondary)
+    }
 
     /// How far the marks grow with the text, at most. Both sit in 32pt columns
     /// that stay put — the depth guides and the drag's indent steps are
@@ -3863,13 +3834,18 @@ private struct Bullet: View {
                     // The disc is now the only thing saying children are hidden
                     // here — both the chevron and the count came off the row.
                     Circle()
-                        .fill(.secondary)
+                        .fill(mark)
                         .frame(width: 18 * k, height: 18 * k)
                 } else {
                     Circle()
-                        .strokeBorder(.secondary, lineWidth: 2 * k)
+                        .strokeBorder(mark, lineWidth: 2 * k)
                         .frame(width: 18 * k, height: 18 * k)
                 }
+            } else if lit {
+                // A childless task has no ring of its own to turn gold.
+                Circle()
+                    .strokeBorder(mark, lineWidth: 2 * k)
+                    .frame(width: 18 * k, height: 18 * k)
             }
             Circle()
                 .fill(.primary)

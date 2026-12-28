@@ -117,121 +117,100 @@ extension TreeOps {
     static let nestBand = 0.25
 
     /// Resolve a touch point to a drop target: which row, and which of its three
-    /// bands — top quarter is the gap above, middle half nests into, bottom
-    /// quarter is the gap below.
+    /// bands. The middle half nests into it, as its first child. The top and
+    /// bottom quarters are the gaps above and below, where `lane` (see `laneAt`)
+    /// picks the level.
     ///
     /// Hovering the lifted row or anything under it gives `return`, so releasing
     /// where you started changes nothing, and a cycle cannot arise.
-    ///
-    /// In a gap the finger's X picks the depth, because a gap below a deep row
-    /// is genuinely ambiguous — it could mean that row's level, any shallower
-    /// ancestor's level, or (when the row above already has children) one
-    /// deeper. `depthAtGap` works out the legal range and clamps X into it.
-    ///
-    /// - Parameters:
-    ///   - x: touch X in the list's coordinate space, from the rows' left edge.
-    ///   - y: touch Y in the same space.
-    ///   - guideX0: X of depth 0, where the nesting guides start.
-    ///   - indent: width of one indent step.
     public static func dropTargetAt(
-        x: Double,
-        y: Double,
-        dragging: NodeId,
-        tree: Tree,
-        visible: [HitRow],
-        boxes: [RowBox],
-        guideX0: Double,
-        indent: Double
+        lane: Int, y: Double, dragging: NodeId,
+        tree: Tree, visible: [HitRow], boxes: [RowBox]
     ) -> DropTarget? {
-        for box in boxes {
-            guard y >= box.top, y <= box.bottom else { continue }
-            let id = box.id
-            func lifted(_ rowId: NodeId) -> Bool {
-                rowId == dragging || isAncestor(tree, dragging, rowId)
-            }
-            if lifted(id) { return DropTarget(id: dragging, mode: .return) }
-            let i = visible.firstIndex { $0.id == id } ?? 0
+        func lifted(_ id: NodeId) -> Bool { id == dragging || isAncestor(tree, dragging, id) }
+        guard let box = boxes.first(where: { y >= $0.top && y <= $0.bottom }) else { return nil }
+        if lifted(box.id) { return DropTarget(id: dragging, mode: .return) }
+        guard let at = visible.firstIndex(where: { $0.id == box.id }) else { return nil }
 
-            let rel = box.height > 0 ? (y - box.top) / box.height : 0
-            if rel >= nestBand && rel <= 1 - nestBand {
-                let folded = byId(tree, id)?.collapsed == true && !childrenOf(tree, id).isEmpty
-                return DropTarget(
-                    id: id, mode: .into,
-                    line: folded ? nil : DropLine(id: id, above: false, depth: visible[i].depth + 1))
-            }
-
-            // An insertion gap. Name the rows bounding it: `above` sits just
-            // over the gap, `below` just under. The lifted row and its
-            // children are still in `visible`, so skip past them when naming
-            // neighbours — their old depths would bound the drop wrongly.
-            func prev(_ k: Int) -> HitRow? {
-                var j = k
-                while j >= 0 {
-                    if !lifted(visible[j].id) { return visible[j] }
-                    j -= 1
-                }
-                return nil
-            }
-            func next(_ k: Int) -> HitRow? {
-                var j = k
-                while j < visible.count {
-                    if !lifted(visible[j].id) { return visible[j] }
-                    j += 1
-                }
-                return nil
-            }
-            let above = rel < nestBand ? prev(i - 1) : prev(i)
-            let below = rel < nestBand ? next(i) : next(i + 1)
-            // Whether the row above can already take children decides how deep
-            // this gap goes — see `deepestAtGap`. The lifted row does not
-            // count: it is about to leave, so a parent whose only child is the
-            // one in flight is a leaf for the purpose of this drop.
-            let aboveHasChildren = above.map { a in
-                childrenOf(tree, a.id).contains { $0.id != dragging }
-            } ?? true
-            let depth = depthAtGap(
-                clientX: x,
-                aboveDepth: above?.depth,
-                belowDepth: below?.depth,
-                aboveHasChildren: aboveHasChildren,
-                guideX0: guideX0,
-                indent: indent)
-
-            // Anchor to the row above the gap, inserting after it. At the very
-            // top there is no row above, so anchor before the first row.
-            // One gap, one line, whichever of its two rows the finger is on.
-            let upper = rel < nestBand ? i - 1 : i
-            let line = upper >= 0
-                ? DropLine(id: visible[upper].id, above: false, depth: depth)
-                : DropLine(id: id, above: true, depth: depth)
-            if let above {
-                return DropTarget(id: above.id, mode: .after, depth: depth, line: line)
-            }
-            guard let below else { return nil }
-            return DropTarget(id: below.id, mode: .before, depth: depth, line: line)
+        let rel = box.height > 0 ? (y - box.top) / box.height : 0
+        if rel >= nestBand && rel <= 1 - nestBand {
+            let folded = byId(tree, box.id)?.collapsed == true && !childrenOf(tree, box.id).isEmpty
+            return DropTarget(
+                id: box.id, mode: .into,
+                line: folded ? nil : DropLine(id: box.id, above: false, depth: visible[at].depth + 1))
         }
-        return nil
+
+        // A gap. The lifted row is still in `visible`; skip past it when naming
+        // the rows either side, or its old level would wrongly bound the drop.
+        let rest = visible.filter { !lifted($0.id) }
+        guard let hit = rest.firstIndex(where: { $0.id == box.id }) else { return nil }
+        let below = rel < nestBand ? hit : hit + 1
+        guard below > 0 else {
+            return DropTarget(
+                id: rest[0].id, mode: .before, depth: 0,
+                line: DropLine(id: rest[0].id, above: true, depth: 0))
+        }
+        let above = rest[below - 1]
+        let open = below < rest.count && rest[below].depth > above.depth
+        let depth = depthAtGap(lane: lane, aboveDepth: above.depth, aboveOpen: open)
+        // The line goes where the row lands, which for a shallower level is past
+        // the whole subtree this gap is in the middle of.
+        var last = visible.firstIndex(of: above) ?? 0
+        if !open { last = lastUnder(ancestorAt(last, depth, visible), visible) }
+        return DropTarget(
+            id: above.id, mode: .after, depth: depth,
+            line: DropLine(id: visible[last].id, above: false, depth: depth))
     }
 
-    /// The rows that light up for a drop, as indexes into `visible`: the task
-    /// it would go under and everything showing under that, so the new siblings
-    /// are in view. Nil when the drop changes nothing; the whole list for a
-    /// drop at the top level. `dropGroup` in `src/dropTarget.ts`.
-    public static func dropGroup(_ target: DropTarget?, _ visible: [HitRow]) -> ClosedRange<Int>? {
-        guard let target, target.mode != .return,
-              let at = visible.firstIndex(where: { $0.id == target.id }) else { return nil }
-        let depth = target.mode == .into ? visible[at].depth + 1 : target.depth ?? 0
-        if depth == 0 { return 0...(visible.count - 1) }
-        var first = at
-        while first > 0, visible[first].depth >= depth { first -= 1 }
-        return first...lastUnder(first, visible)
+    /// The row at `depth` that the row at `i` is, or is under.
+    private static func ancestorAt(_ i: Int, _ depth: Int, _ visible: [HitRow]) -> Int {
+        var i = i
+        while i > 0, visible[i].depth > depth { i -= 1 }
+        return i
     }
 
-    /// The last visible row inside the subtree of the row at `i`.
-    public static func lastUnder(_ i: Int, _ visible: [HitRow]) -> Int {
+    /// The last row showing under the row at `i`.
+    private static func lastUnder(_ i: Int, _ visible: [HitRow]) -> Int {
         var last = i
         while last + 1 < visible.count, visible[last + 1].depth > visible[i].depth { last += 1 }
         return last
+    }
+
+    /// What a drop lights: a box around a group of rows, and one task's ring.
+    public struct DropLook: Equatable, Sendable {
+        /// The boxed rows, as indexes into `visible`.
+        public let rows: ClosedRange<Int>
+        /// The level of the task the box starts at; nil for the whole list.
+        public let depth: Int?
+        /// The task the drop goes under; nil for the project itself.
+        public let parent: NodeId?
+        /// That task is childless, so its own row lights inside the box.
+        public let leaf: Bool
+    }
+
+    /// The box holds the new siblings: the task the drop goes under and
+    /// everything showing under that. A childless task has no siblings to show,
+    /// so over one the box stays on the group around it, and dragging down a
+    /// list of them moves only the row's own light. Nil when the drop changes
+    /// nothing. `dropLook` in `src/dropTarget.ts`.
+    public static func dropLook(
+        _ target: DropTarget?, dragging: NodeId?, tree: Tree, visible: [HitRow]
+    ) -> DropLook? {
+        guard let target, target.mode != .return,
+              let at = visible.firstIndex(where: { $0.id == target.id }) else { return nil }
+        let into = target.mode == .into
+        let leaf = into && !childrenOf(tree, target.id).contains { $0.id != dragging }
+        let depth = into && !leaf
+            ? visible[at].depth
+            : (into ? visible[at].depth : target.depth ?? 0) - 1
+        guard depth >= 0 else {
+            return DropLook(
+                rows: 0...(visible.count - 1), depth: nil, parent: leaf ? target.id : nil, leaf: leaf)
+        }
+        let first = ancestorAt(at, depth, visible)
+        return DropLook(
+            rows: first...lastUnder(first, visible), depth: depth,
+            parent: leaf ? target.id : visible[first].id, leaf: leaf)
     }
 
     /// The op a resolved drop should send, or nil when the drop changes nothing.
