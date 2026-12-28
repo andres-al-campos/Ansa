@@ -1955,7 +1955,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
           className="drag-ghost"
           style={
             {
-              left: ghostAt.x,
+              // Beside the pointer, clear of the insertion line's dot: that can
+              // be up to one indent to the pointer's right.
+              left: ghostAt.x + INDENT + 6,
               top: ghostAt.y,
             } as React.CSSProperties
           }

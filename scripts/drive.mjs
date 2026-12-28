@@ -189,9 +189,23 @@ await drive('reorganize-drag', async (page, project) => {
   await page.mouse.move(to.x + to.width / 3, to.y + to.height / 2, { steps: 15 })
   await page.waitForTimeout(200)
   await page.screenshot({ path: `${OUT}/reorganize-mid-drag.png` })
-  const held = await page.locator('.drag-ghost .bullet').boundingBox()
-  const off = Math.hypot(held.x + held.width / 2 - (to.x + to.width / 3), held.y + held.height / 2 - (to.y + to.height / 2))
-  await expect(off < 1.5, `the carried bullet is ${off.toFixed(1)}px from the pointer`)
+  // The card rides level with the pointer and never covers the line's dot,
+  // which shows how deep the drop goes. Hardest with the pointer on a bullet.
+  const mark = await row(page, 'Parent').locator('.bullet').boundingBox()
+  for (const part of [0.1, 0.5, 0.9]) {
+    const x = mark.x + mark.width / 2
+    const y = to.y + to.height * part
+    await page.mouse.move(x, y, { steps: 3 })
+    await page.waitForTimeout(100)
+    if (part === 0.5) await page.screenshot({ path: `${OUT}/reorganize-on-bullet.png` })
+    const card = await page.locator('.drag-ghost').boundingBox()
+    const dot = await page.locator('.row.drop-after, .row.drop-before').evaluate(
+      (r) => r.getBoundingClientRect().left + parseFloat(r.style.getPropertyValue('--drop-x')) + 3)
+    await expect(card.x > dot, `the card covers the line's dot at ${part} of Parent`)
+    await expect(Math.abs(card.y + card.height / 2 - y) < 1.5 && card.x - x < 40, `the card is away from the pointer at ${part} of Parent`)
+  }
+  await page.mouse.move(to.x + to.width / 3, to.y + to.height / 2, { steps: 5 })
+  await page.waitForTimeout(200)
   const labels = (cls) => page.locator(`.row.${cls} .label-text`).allTextContents()
   await expect((await labels('lit')).join(',') === 'Parent,Child A,Child B', `lit while over Parent: ${await labels('lit')}`)
   await expect((await labels('lifted')).join(',') === 'Child B', `greyed as the old place: ${await labels('lifted')}`)

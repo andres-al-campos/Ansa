@@ -1156,12 +1156,11 @@ body.dragging .row .zoom { opacity: 0; }
 .row.drop-before::after { top: -3px; }
 .row.drop-after::after { bottom: -3px; }
 
-/* The card carried under the pointer: the grabbed item alone, lifted off. Its
- * bullet stays under the pointer that grabbed it: 20px is the bullet's centre
- * from the card's left edge (1 border, 10 padding, -3 margin, half of 24). */
+/* The card carried under the pointer: the grabbed item alone, lifted off,
+ * level with it. */
 .drag-ghost {
   position: fixed;
-  transform: translate(-20px, -50%);
+  transform: translateY(-50%);
   z-index: 100;
   pointer-events: none;
   display: flex;
@@ -1318,18 +1317,6 @@ body.dragging .row .zoom { opacity: 0; }
 /* Vertical nesting guides, one per ancestor level, aligned under each parent
  * bullet. Calm but readable at rest; the segments on the hovered row's lineage
  * brighten into a trace running back up to its parents. */
-
-/* Not done: the phone lights the *parent row* and its guide brass during a
- * drag, and this does not. The colours already match — DropPalette.nest is
- * --brass in both themes — and the guides here are per-row spans like the
- * phone's, so the shape is right. What is missing is the logic: which guide the
- * drop hangs from, where to stop the lit run (the phone cuts it at the drop
- * point rather than lighting the parent's whole subtree), and the half-segment
- * that leaves the highlighted row so the line does not start a row below it
- * with a gap. All three exist in Swift with tests — see litGuideParent and
- * litUntilRow in ios/Sources/OutlineView.swift. Needs a parentAtDepth port too.
- * Check it against the hover trace above before building: both brighten the
- * same lines and may fight. */
 .guide {
   position: absolute;
   top: 0;
