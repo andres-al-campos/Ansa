@@ -121,7 +121,10 @@ export function useFoldAnimation(tree: Tree, rows: FoldRow[]): void {
     const toggled = rows.find((r) => {
       const now = byId(tree, r.id)
       const then = byId(beforeTree, r.id)
-      return now && then && !!now.collapsed !== !!then.collapsed && first.has(r.id)
+      if (!now || !then || !!now.collapsed === !!then.collapsed || !first.has(r.id)) return false
+      // A dragged task folds while it's carried. Dropped somewhere new it opens
+      // there, which is a move, and moves don't slide.
+      return now.parentId === then.parentId && now.order === then.order
     })
     if (!toggled) return
 

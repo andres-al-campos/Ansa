@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { exportTree, parseTree, saveTree } from './storage'
 import { putTree } from './api'
-import { dropGroup, dropTargetAt, measureRows, type DropTarget } from './dropTarget'
+import { dropLook, dropTargetAt, measureRows, type DropTarget } from './dropTarget'
 import {
   commitAndAddSiblingEdit,
   commitEditEdit,
@@ -26,6 +26,7 @@ import {
   byId,
   childrenOf,
   insertAtDepth,
+  laneAt,
   isLeaf,
   leavesUnder,
   lineageOf,
@@ -488,6 +489,8 @@ export default function Outliner({ initial }: { initial: Tree }) {
   const treeRef = useRef(tree)
   treeRef.current = tree
   const dragIdRef = useRef<NodeId | null>(null)
+  // The level the pointer's X last asked for. See laneAt.
+  const laneRef = useRef(0)
   dragIdRef.current = dragId
 
   // Sidebar project reordering. Projects are a flat, hand-ordered list, so this
@@ -623,32 +626,14 @@ export default function Outliner({ initial }: { initial: Tree }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Resolve the pointer position to a drop target: which row, and which of its
-  // three bands (top quarter = before, middle = into, bottom quarter = after).
-  // Hovering the lifted item's own slot returns 'return' — drop there to put it
-  // back untouched.
-  //
-  // The middle band of a row is 'into' (nest as its first child). The top and
-  // bottom quarters are insertion *gaps*; there the pointer's X picks a depth,
-  // because a gap can mean several things — a gap below a deep child could drop
-  // at that child's level, or outdent to any shallower ancestor level, or (if
-  // the row above can take children) nest one deeper. depthAtGap works out the
-  // legal range for the gap and clamps X into it.
   // Resolve the pointer to a drop target. The measuring stays here (it reads the
   // live DOM); the decision is in dropTarget.ts, where it can be tested.
   function hitTest(clientX: number, clientY: number): DropTarget | null {
     const dragging = dragIdRef.current
     if (!dragging) return null
-    return dropTargetAt(
-      clientX,
-      clientY,
-      dragging,
-      treeRef.current,
-      rowsRef.current,
-      measureRows(),
-      GUIDE_X0,
-      INDENT,
-    )
+    const hits = measureRows()
+    if (hits.length) laneRef.current = laneAt(clientX - hits[0].left, laneRef.current, GUIDE_X0, INDENT)
+    return dropTargetAt(laneRef.current, clientY, dragging, treeRef.current, rowsRef.current, hits)
   }
 
   /** Drop the drag state without moving anything. */
@@ -768,6 +753,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
       if (p) window.clearTimeout(p.timer)
       press.current = null
       justDragged.current = true // suppress the zoom-click that ends this press
+      laneRef.current = rowsRef.current.find((r) => r.id === id)?.depth ?? 0
       setDragId(id)
       setDrop(null)
       setGhostAt({ x, y })
@@ -827,9 +813,17 @@ export default function Outliner({ initial }: { initial: Tree }) {
     setTree(removeNode(tree, left), { op: 'removeNode', id: left })
   }, [scope, tree])
 
+  // A task folds while it's dragged, so there is less to drag past.
+  const shownTree = useMemo(
+    () =>
+      dragId && !isLeaf(tree, dragId)
+        ? tree.map((n) => (n.id === dragId ? { ...n, collapsed: true } : n))
+        : tree,
+    [tree, dragId],
+  )
   const rows = useMemo(
-    () => visibleRows(tree, scope, leafOnly, hideDone),
-    [tree, scope, leafOnly, hideDone],
+    () => visibleRows(shownTree, scope, leafOnly, hideDone),
+    [shownTree, scope, leafOnly, hideDone],
   )
   // The global drag handler reads the visible list without re-subscribing.
   const rowsRef = useRef(rows)
@@ -841,7 +835,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
   }, [rows])
 
   // Slide the rows below a fold to their new place instead of letting them jump.
-  useFoldAnimation(tree, rows)
+  useFoldAnimation(shownTree, rows)
 
   // One progress figure for the whole view: leaves done under the current
   // scope, or across every project at "Everything".
@@ -1339,11 +1333,8 @@ export default function Outliner({ initial }: { initial: Tree }) {
 
   // The card that follows the pointer while dragging: just the grabbed item,
   // shown collapsed — never its children, even when dragging a parent.
-  const dragNode = dragId ? byId(tree, dragId) : undefined
-  // The rows lit as the drop's new home, and the ones being moved, which stay
-  // where they were, greyed, to show where that is.
-  const lit = dropGroup(drop, rows)
-  const lifted = dragId ? dropGroup({ id: dragId, mode: 'into' }, rows) : null
+  const dragNode = dragId ? byId(shownTree, dragId) : undefined
+  const lit = dropLook(drop, dragId, tree, rows)
 
   const canGoBack = nav.i > 0
   const canGoForward = nav.i < nav.stack.length - 1
@@ -1488,7 +1479,11 @@ export default function Outliner({ initial }: { initial: Tree }) {
             the text you are renaming. */}
         <div className="scope-head">
         <h1
-          className={'scope-title' + (scopeNode && !inTrash ? ' editable' : '')}
+          className={
+            'scope-title' +
+            (scopeNode && !inTrash ? ' editable' : '') +
+            (lit && lit.parent === null ? ' drop-parent' : '')
+          }
           contentEditable={scopeNode && !inTrash ? editing === scopeNode.id : false}
           suppressContentEditableWarning
           ref={(el) => {
@@ -1711,7 +1706,7 @@ export default function Outliner({ initial }: { initial: Tree }) {
           )}
 
           {rows.map(({ id, depth, flat }, i) => {
-            const node = byId(tree, id)
+            const node = byId(shownTree, id)
             if (!node) return null
 
             const parent = !isLeaf(tree, id)
@@ -1735,7 +1730,10 @@ export default function Outliner({ initial }: { initial: Tree }) {
 
             const lineHere = drop?.line?.id === id ? drop.line : null
             const isLit = !!lit && i >= lit.first && i <= lit.last
-            const isLifted = !!lifted && i >= lifted.first && i <= lifted.last
+            // The task the drop goes under, which wears the ring.
+            const isParent = lit?.parent === id
+            // It stays where it was, greyed, to show where that is.
+            const isLifted = dragId === id
             // The insertion line starts under the guide of its chosen depth, so
             // its indent previews exactly where the row will land.
             const dropIndent =
@@ -1755,19 +1753,29 @@ export default function Outliner({ initial }: { initial: Tree }) {
                   (isLit && i === lit.first ? ' lit-first' : '') +
                   (isLit && i === lit.last ? ' lit-last' : '') +
                   (isLifted ? ' lifted' : '') +
-                  (isLifted && i === lifted.first ? ' lifted-first' : '') +
-                  (isLifted && i === lifted.last ? ' lifted-last' : '') +
+                  (isParent ? ' drop-parent' : '') +
+                  (isParent && lit?.leaf ? ' drop-leaf' : '') +
                   (isLifted && drop?.mode === 'return' ? ' lifted-back' : '')
                 }
                 style={
                   {
                     paddingLeft: flat ? ROW_PAD : ROW_PAD + depth * INDENT,
                     ...(rippleDelay !== undefined ? { ['--ripple-delay' as string]: `${rippleDelay}ms` } : {}),
+                    // The box starts at its parent's bullet; a row's own light
+                    // starts at the guide it hangs from.
+                    ...(dragId
+                      ? {
+                          ['--box-x' as string]: `${lit && lit.depth !== null ? GUIDE_X0 + lit.depth * INDENT - 14 : 0}px`,
+                          ['--row-x' as string]: `${depth ? GUIDE_X0 + (depth - 1) * INDENT + 1 : 3}px`,
+                          ['--row-r' as string]: depth ? '0' : '6px',
+                        }
+                      : {}),
                     ...(dropIndent !== null ? { ['--drop-x' as string]: `${dropIndent}px` } : {}),
                   } as React.CSSProperties
                 }
               >
                 {dragId && <span className="drop-wash" aria-hidden />}
+                {dragId && <span className="row-wash" aria-hidden />}
                 {/* Nesting guides: one vertical line per level of ancestry, so
                     you can read what belongs under what without counting indent. */}
                 {!flat &&
@@ -1776,7 +1784,9 @@ export default function Outliner({ initial }: { initial: Tree }) {
                     // Each line sits under the bullet of the ancestor at depth d.
                     <span
                       key={d}
-                      className="guide"
+                      className={
+                        'guide' + (isLit && !lit.leaf && lit.depth === d && i > lit.first ? ' lit' : '')
+                      }
                       style={{ left: GUIDE_X0 + d * INDENT }}
                       aria-hidden
                     />

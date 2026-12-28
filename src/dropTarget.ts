@@ -51,102 +51,120 @@ export interface RowHit {
 
 /**
  * Resolve the pointer position to a drop target: which row, and which of its
- * three bands (top quarter = before, middle = into, bottom quarter = after).
+ * three bands. The middle half nests into it, as its first child. The top and
+ * bottom quarters are the gaps above and below, where `lane` (see laneAt) picks
+ * the level, so one gap can mean beside the row above or beside any of the
+ * tasks that one is under.
+ *
  * Hovering the lifted item's own slot returns 'return' — drop there to put it
  * back untouched. So does hovering anything under it, so cycles can't arise.
  *
- * The middle band of a row is 'into' (nest as its first child). The top and
- * bottom quarters are insertion *gaps*; there the pointer's X picks a depth,
- * because a gap can mean several things — a gap below a deep child could drop
- * at that child's level, or outdent to any shallower ancestor level, or (if
- * the row above can take children) nest one deeper. depthAtGap works out the
- * legal range for the gap and clamps X into it.
- *
  * `hits` are the on-screen row boxes, measured by the caller: keeping the DOM
- * read outside means this function is pure, and the geometry constants come in
- * as arguments so the guide layout has a single owner.
+ * read outside means this function is pure.
  */
 export function dropTargetAt(
-  clientX: number,
+  lane: number,
   clientY: number,
   dragging: NodeId,
   tree: Tree,
   visible: HitRow[],
   hits: RowHit[],
-  guideX0: number,
-  indent: number,
 ): DropTarget | null {
-  for (const hit of hits) {
-    const { id } = hit
-    if (clientY < hit.top || clientY > hit.bottom) continue
-    // The item's own place, or a task under it, which travels with it: dropping
-    // here returns it to where it started.
-    const lifted = (rowId: NodeId) => rowId === dragging || isAncestor(tree, dragging, rowId)
-    if (lifted(id)) return { id: dragging, mode: 'return' }
-    const rel = (clientY - hit.top) / hit.height
-    const i = visible.findIndex((v) => v.id === id)
-    if (rel >= 0.25 && rel <= 0.75) {
-      const row = byId(tree, id)
-      const folded = !!row?.collapsed && childrenOf(tree, id).length > 0
-      if (folded) return { id, mode: 'into' }
-      return { id, mode: 'into', line: { id, side: 'after', depth: (visible[i]?.depth ?? 0) + 1 } }
+  const lifted = (id: NodeId) => id === dragging || isAncestor(tree, dragging, id)
+  const hit = hits.find((h) => clientY >= h.top && clientY <= h.bottom)
+  if (!hit) return null
+  if (lifted(hit.id)) return { id: dragging, mode: 'return' }
+  const at = visible.findIndex((v) => v.id === hit.id)
+  if (at < 0) return null
+  const rel = (clientY - hit.top) / hit.height
+  if (rel >= 0.25 && rel <= 0.75) {
+    const folded = !!byId(tree, hit.id)?.collapsed && childrenOf(tree, hit.id).length > 0
+    if (folded) return { id: hit.id, mode: 'into' }
+    return {
+      id: hit.id,
+      mode: 'into',
+      line: { id: hit.id, side: 'after', depth: visible[at].depth + 1 },
     }
-
-    // An insertion gap. Name the rows that bound it: `above` sits just over
-    // the gap, `below` just under. The top quarter is the gap above this row
-    // (above = previous visible row); the bottom quarter is the gap below it.
-    // The lifted item and its children are still in `visible`; skip past them
-    // when naming neighbours, or their old depths would wrongly bound the drop.
-    const prev = (k: number) => {
-      for (let j = k; j >= 0; j--) if (!lifted(visible[j].id)) return visible[j]
-      return undefined
-    }
-    const next = (k: number) => {
-      for (let j = k; j < visible.length; j++) if (!lifted(visible[j].id)) return visible[j]
-      return undefined
-    }
-    const above = rel < 0.25 ? prev(i - 1) : prev(i)
-    const below = rel < 0.25 ? next(i) : next(i + 1)
-    // depthAtGap measures X from the row's own left edge, where the nesting
-    // guides live (guideX0 + d*indent); clientX is viewport-absolute, so
-    // rebase it onto the row.
-    const depth = depthAtGap(
-      clientX - hit.left,
-      above ? above.depth : null,
-      below ? below.depth : null,
-      guideX0,
-      indent,
-    )
-    // Anchor to the row above the gap when there is one, inserting after it;
-    // at the very top there's no row above, so anchor before the first row.
-    const line = { id, side: rel < 0.25 ? ('before' as const) : ('after' as const), depth }
-    return above
-      ? { id: above.id, mode: 'after', depth, line }
-      : { id: below!.id, mode: 'before', depth, line }
   }
-  return null
+
+  // A gap. The lifted item is still in `visible`; skip past it when naming the
+  // rows either side, or its old level would wrongly bound the drop.
+  const rest = visible.filter((v) => !lifted(v.id))
+  const below = rest.findIndex((v) => v.id === hit.id) + (rel < 0.25 ? 0 : 1)
+  const above = rest[below - 1]
+  if (!above) {
+    const { id } = rest[0]
+    return { id, mode: 'before', depth: 0, line: { id, side: 'before', depth: 0 } }
+  }
+  const open = below < rest.length && rest[below].depth > above.depth
+  const depth = depthAtGap(lane, above.depth, open)
+  // The line goes where the row lands, which for a shallower level is past the
+  // whole subtree this gap is in the middle of.
+  let last = visible.indexOf(above)
+  if (!open) last = lastUnder(ancestorAt(last, depth, visible), visible)
+  return {
+    id: above.id,
+    mode: 'after',
+    depth,
+    line: { id: visible[last].id, side: 'after', depth },
+  }
+}
+
+/** The row at `depth` that the row at `i` is, or is under. */
+function ancestorAt(i: number, depth: number, visible: HitRow[]): number {
+  while (i > 0 && visible[i].depth > depth) i--
+  return i
+}
+
+/** The last row showing under the row at `i`. */
+function lastUnder(i: number, visible: HitRow[]): number {
+  let last = i
+  while (last + 1 < visible.length && visible[last + 1].depth > visible[i].depth) last++
+  return last
+}
+
+/** What a drop lights: a box around a group of rows, and one task's ring. */
+export interface DropLook {
+  /** The boxed rows, first and last index into `visible`. */
+  first: number
+  last: number
+  /** The level of the task the box starts at; null for the whole list. */
+  depth: number | null
+  /** The task the drop goes under; null for the project itself. */
+  parent: NodeId | null
+  /** That task is childless, so its own row lights inside the box. */
+  leaf: boolean
 }
 
 /**
- * The rows that light up for a drop: the task it would go under and everything
- * showing under that, so the new siblings are in view. First and last index into
- * `visible`, or null when the drop changes nothing. A drop at the top level
- * lights the whole list.
+ * The box holds the new siblings: the task the drop goes under and everything
+ * showing under that. A childless task has no siblings to show, so over one the
+ * box stays on the group around it, and dragging down a list of them moves only
+ * the row's own light. Null when the drop changes nothing.
  */
-export function dropGroup(
+export function dropLook(
   target: DropTarget | null,
+  dragging: NodeId | null,
+  tree: Tree,
   visible: HitRow[],
-): { first: number; last: number } | null {
+): DropLook | null {
   if (!target || target.mode === 'return') return null
   const at = visible.findIndex((v) => v.id === target.id)
   if (at < 0) return null
-  const depth = target.mode === 'into' ? visible[at].depth + 1 : (target.depth ?? 0)
-  if (depth === 0) return { first: 0, last: visible.length - 1 }
-  let first = at
-  while (first > 0 && visible[first].depth >= depth) first--
-  let last = first
-  while (last + 1 < visible.length && visible[last + 1].depth > visible[first].depth) last++
-  return { first, last }
+  const into = target.mode === 'into'
+  const leaf = into && !childrenOf(tree, target.id).some((c) => c.id !== dragging)
+  const boxDepth = into && !leaf ? visible[at].depth : (into ? visible[at].depth : target.depth ?? 0) - 1
+  if (boxDepth < 0) {
+    return { first: 0, last: visible.length - 1, depth: null, parent: leaf ? target.id : null, leaf }
+  }
+  const first = ancestorAt(at, boxDepth, visible)
+  return {
+    first,
+    last: lastUnder(first, visible),
+    depth: boxDepth,
+    parent: leaf ? target.id : visible[first].id,
+    leaf,
+  }
 }
 
 /** Measure the on-screen row boxes the hit-test works against. */

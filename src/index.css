@@ -15,6 +15,7 @@
   --edge-soft: #e9edf2;
   --edge-lit: #cbd2dd;
   --guide: #9ea6b4;
+  --guide-lit: #828b9b;
   /* The mirror of the dark ramp — same contrast ratios, reached by going darker
    * instead of lighter. See the dark block below for why there are two values
    * here rather than eight. */
@@ -28,15 +29,15 @@
   --ink-ghost: #656e80;
   --brass: #9c6f28;
   --brass-ink: #7d5820;
-  /* --drop-fill as a solid, so what's selected matches what a drag lights. */
   --brass-soft: #e5ddd0;
   /* A drag: the group it would join, and the place it was lifted from. */
-  --drop-fill: rgba(156, 111, 40, 0.2);
+  --drop-fill: rgba(156, 111, 40, 0.14);
+  --drop-row: rgba(156, 111, 40, 0.22);
   --drop-edge: rgba(156, 111, 40, 0.75);
   --lifted: rgba(108, 118, 134, 0.2);
   --lifted-back: rgba(108, 118, 134, 0.3);
   /* Picked, not blended: grey over the gold fill turns muddy. */
-  --lifted-lit: #d9d4ca;
+  --lifted-lit: #dedcd6;
   --leaf: #2c7457;
   --bar: #4a7bb5;
   --bar-track: #e2e7ee;
@@ -71,6 +72,7 @@
      * one has to lift. */
     --edge-lit: #3a4150;
     --guide: #4c5464;
+    --guide-lit: #6c7587;
     /* The row's structural marks — every bullet state, the checkbox, the fold
      * triangle — share one colour, and hovering lifts them all one step. Two
      * values, not the eight this used to be.
@@ -104,11 +106,12 @@
     --brass: #d3a45c;
     --brass-ink: #e0b876;
     --brass-soft: #32281a;
-    --drop-fill: rgba(211, 164, 92, 0.2);
+    --drop-fill: rgba(211, 164, 92, 0.14);
+    --drop-row: rgba(211, 164, 92, 0.22);
     --drop-edge: rgba(211, 164, 92, 0.75);
     --lifted: rgba(152, 161, 176, 0.2);
     --lifted-back: rgba(152, 161, 176, 0.3);
-    --lifted-lit: #423f3a;
+    --lifted-lit: #363431;
     --leaf: #64b795;
     --bar: #6f9fd8;
     --bar-track: #252b35;
@@ -1088,36 +1091,48 @@ button { font: inherit; color: inherit; }
 body.dragging .row:hover { background: none; }
 .drop-wash {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--box-x);
   z-index: -2;
   pointer-events: none;
   border: 0 solid var(--drop-edge);
-  opacity: 0;
-  transition: opacity 90ms ease-out;
+  display: none;
 }
-.row.lit .drop-wash { opacity: 1; background: var(--drop-fill); border-inline-width: 1px; }
+.row.lit .drop-wash { display: block; background: var(--drop-fill); border-inline-width: 1px; }
 .row.lit-first .drop-wash { border-top-width: 1px; border-radius: 8px 8px 0 0; }
 .row.lit-last .drop-wash { border-bottom-width: 1px; border-radius: 0 0 8px 8px; }
 .row.lit-first.lit-last .drop-wash { border-radius: 8px; }
 
-/* What's being moved stays where it was, greyed, so you can see where it came
- * from and drop it back there. In a lit group the grey takes a hint of its gold,
- * as a solid colour that covers the wash. */
-.row.lifted > :not(.drop-wash, .guide, .zoom) { opacity: 0.5; }
+/* One row's own light, inside the box: the childless task a drop would go
+ * under, or the task being moved. That one stays where it was, greyed, so you
+ * can see where it came from and drop it back there. In a lit group its grey
+ * takes a hint of the gold, as a solid colour that covers the wash. */
+.row-wash {
+  position: absolute;
+  inset: 2px 3px 2px var(--row-x);
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--row-r) 6px 6px var(--row-r);
+}
+.row.drop-leaf .row-wash { background: var(--drop-row); }
+.row.lifted .row-wash { background: var(--lifted); }
+.row.lifted.lit .row-wash { background: var(--lifted-lit); }
+.row.lifted-back .row-wash { background: var(--lifted-back); }
+.row.lifted > :not(.drop-wash, .row-wash, .guide, .zoom) { opacity: 0.5; }
 body.dragging .row .zoom { opacity: 0; }
-.row.lifted::before {
+
+/* The one task the drop goes under wears the app icon's gold ring: its ring, or
+ * its disc when it's folded, or a ring drawn round a childless one's dot. The
+ * project itself, which has no bullet, turns its title gold. */
+.row.drop-parent .bullet.parent::before { border-color: var(--brass); }
+.row.drop-parent .bullet.parent.collapsed::before { background: var(--brass); }
+.row.drop-parent .bullet.leaf::before {
   content: '';
   position: absolute;
-  inset: 0 3px;
-  z-index: -1;
-  background: var(--lifted);
-  transition: background-color 90ms ease-out;
+  inset: 5px;
+  border-radius: 50%;
+  border: 2px solid var(--brass);
 }
-.row.lifted.lit::before { background: var(--lifted-lit); }
-.row.lifted-back::before { background: var(--lifted-back); }
-.row.lifted-first::before { top: 2px; border-radius: 6px 6px 0 0; }
-.row.lifted-last::before { bottom: 2px; border-radius: 0 0 6px 6px; }
-.row.lifted-first.lifted-last::before { border-radius: 6px; }
+.scope-title.drop-parent { color: var(--brass); }
 
 /* Drop *between*: an insertion line at the row's top or bottom edge. Its left
  * edge starts at --drop-x — the indent of the level the pointer picked — so the
@@ -1326,7 +1341,9 @@ body.dragging .row .zoom { opacity: 0; }
   transform: translateX(-0.5px);
   background: var(--guide);
   pointer-events: none;
+  transition: background-color 150ms ease-out;
 }
+.guide.lit { background: var(--guide-lit); }
 
 /* The bullet's box is its click target, 24px, and every state is drawn centred
  * inside it: one box, one centre, one target, so folding a row never nudges the

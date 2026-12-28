@@ -9,8 +9,8 @@
  */
 
 import { expect, test } from 'vitest'
-import { dropGroup, dropTargetAt, type HitRow, type RowHit } from './dropTarget'
-import type { Tree } from '@shared/tree'
+import { dropLook, dropTargetAt, type HitRow, type RowHit } from './dropTarget'
+import { childrenOf, insertAtDepth, moveNode, type Tree } from '@shared/tree'
 
 // Three rows, 32px tall, stacked from y=0. `a` is a parent of `b`.
 const tree: Tree = [
@@ -31,12 +31,8 @@ const hits: RowHit[] = [
   { id: 'c', top: 64, bottom: 96, left: 0, height: 32 },
 ]
 
-// The geometry the component passes in, from GEOMETRY in Outliner.tsx.
-const GUIDE_X0 = 37
-const INDENT = 24
-
-const at = (x: number, y: number, dragging = 'c') =>
-  dropTargetAt(x, y, dragging, tree, visible, hits, GUIDE_X0, INDENT)
+const at = (lane: number, y: number, dragging = 'c') =>
+  dropTargetAt(lane, y, dragging, tree, visible, hits)
 
 test('the middle half of a row nests into it', () => {
   // 0.25–0.75 of the row's height is the 'into' band. Row `a` spans 0–32, so
@@ -64,20 +60,16 @@ test('a row is never nested into its own descendant', () => {
   expect(at(100, 48, 'a')).toEqual({ id: 'a', mode: 'return' })
 })
 
-test('the pointer x picks the depth in a gap', () => {
-  // The gap below `b` (depth 1) spans depth 0 to depth 2: 0 outdents to the
-  // root list, 1 is a sibling of `b`, and 2 nests *under* `b` — the "row above
-  // can take children" case. Far left and far right clamp to those ends, which
-  // is what the insertion line's indent is showing.
+test('the lane picks the level in a gap', () => {
+  // Below `b` (depth 1): lane 0 outdents to the root list, 1 is beside `b`, and
+  // deeper stops there. Going inside childless `b` is a drop onto its row.
   expect(at(0, 62)?.depth).toBe(0)
-  expect(at(500, 62)?.depth).toBe(2)
+  expect(at(1, 62)?.depth).toBe(1)
+  expect(at(9, 62)?.depth).toBe(1)
 })
 
-test('a gap cannot indent past one level deeper than the row above it', () => {
-  // The clamp is what stops a drag from inventing depth. However far right the
-  // pointer goes, the deepest legal drop below `a` (depth 0) is depth 1 — a
-  // child of `a` — never depth 2 under a row that has no depth-1 ancestor.
-  expect(at(9999, 34)?.depth).toBe(1)
+test('under an open task the gap is its first child, whatever the lane', () => {
+  for (const lane of [0, 1, 9]) expect(at(lane, 34)?.depth).toBe(1)
 })
 
 test('a pointer past the last row hits nothing', () => {
@@ -86,10 +78,39 @@ test('a pointer past the last row hits nothing', () => {
   expect(at(100, 500)).toBeNull()
 })
 
-test('the group that lights is the new parent and everything under it', () => {
-  expect(dropGroup(at(100, 16), visible)).toEqual({ first: 0, last: 1 }) // into a
-  expect(dropGroup(at(61, 62), visible)).toEqual({ first: 0, last: 1 }) // beside b, in a
-  expect(dropGroup(at(500, 62), visible)).toEqual({ first: 1, last: 1 }) // under b
-  expect(dropGroup(at(0, 62), visible)).toEqual({ first: 0, last: 2 }) // the top level
-  expect(dropGroup(at(100, 80, 'c'), visible)).toBeNull() // put back
+const look = (lane: number, y: number, dragging = 'c') =>
+  dropLook(at(lane, y, dragging), dragging, tree, visible)
+
+test('the box holds the new siblings, and one task gets the ring', () => {
+  expect(look(1, 16)).toEqual({ first: 0, last: 1, depth: 0, parent: 'a', leaf: false }) // into a
+  expect(look(1, 62)).toEqual({ first: 0, last: 1, depth: 0, parent: 'a', leaf: false }) // beside b
+  expect(look(0, 62)).toEqual({ first: 0, last: 2, depth: null, parent: null, leaf: false }) // top level
+  expect(look(1, 80)).toBeNull() // put back
+})
+
+test('over a childless task the box stays on the group around it', () => {
+  expect(look(1, 48)).toEqual({ first: 0, last: 1, depth: 0, parent: 'b', leaf: true })
+})
+
+test('the ring and the line are where the drop lands', () => {
+  for (const dragging of ['b', 'c'])
+    for (const lane of [0, 1, 2])
+      for (let y = 1; y < 96; y += 2) {
+        const target = at(lane, y, dragging)
+        const lit = dropLook(target, dragging, tree, visible)
+        if (!target || !lit) continue
+        const next =
+          target.mode === 'into'
+            ? moveNode(tree, dragging, target.id, 0)
+            : insertAtDepth(tree, dragging, target.id, target.depth!, target.mode as 'before' | 'after', null)
+        expect(next.find((n) => n.id === dragging)?.parentId ?? null).toBe(lit.parent)
+        // Everything drawn above the line, less the row itself, is above it after.
+        const order: string[] = []
+        const walk = (p: string | null) => childrenOf(next, p).forEach((n) => (order.push(n.id), walk(n.id)))
+        walk(null)
+        const line = target.line!
+        const cut = visible.findIndex((v) => v.id === line.id) + (line.side === 'after' ? 1 : 0)
+        const before = visible.slice(0, cut).filter((v) => v.id !== dragging)
+        expect(order.indexOf(dragging)).toBe(before.length)
+      }
 })

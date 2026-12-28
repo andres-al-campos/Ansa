@@ -797,37 +797,36 @@ export function moveRow(
   return moveNode(tree, id, target.parentId, sibs.findIndex((n) => n.id === target.id) + 1)
 }
 
+/** How far past a lane's edge the pointer goes to leave it, in lanes. */
+const LANE_STICK = 1 / 3
+
 /**
- * The indent level a drop lands at, given the pointer's X and the rows framing
- * the gap. The pointer's horizontal position picks the level: rounding to the
- * nearest nesting guide. It's clamped so you can nest at most one level deeper
- * than the row above, and no shallower than the top of the current scope.
+ * Which level the pointer's X asks for. The space between two nesting guides is
+ * a lane: left of the first guide is level 0, between the first and second is
+ * level 1. `x` is from the rows' left edge and `guideX0` the first guide's.
  *
- * The floor used to be the row *below* the gap, on the reasoning that a drop
- * can't be shallower than the row it lands in front of. That made an in-place
- * outdent impossible: every gap inside a parent has one of that parent's own
- * children below it, so a child could never reach depth 0 without being dragged
- * past its parent's entire subtree to the one gap with nothing underneath.
- *
- * Nothing is stranded by dropping the floor. insertAtDepth reads the depth
- * against the anchor's *lineage*, so every level from 0 up to that chain's
- * length is a real position — a shallower drop makes the row a sibling of one
- * of the anchor's ancestors and leaves the row below with the parent it already
- * had. That is the same move Shift-Tab makes.
- *
- * `guideX0` is the X of depth-0 guide, `indent` the px per level. Depths are
- * scope-relative, matching visibleRows.
+ * `lane` is the level it was in, which it keeps until the pointer is clearly
+ * out. A bullet sits right on a guide, where two lanes meet, so without that a
+ * row dragged straight down by its bullet would flicker between two levels.
  */
-export function depthAtGap(
-  clientX: number,
-  aboveDepth: number | null,
-  belowDepth: number | null,
-  guideX0: number,
-  indent: number,
-): number {
-  const maxD = aboveDepth !== null ? aboveDepth + 1 : belowDepth !== null ? belowDepth : 0
-  const raw = Math.round((clientX - guideX0) / indent)
-  return Math.max(0, Math.min(maxD, raw))
+export function laneAt(x: number, lane: number, guideX0: number, indent: number): number {
+  const at = (x - guideX0) / indent + 1
+  if (at >= lane - LANE_STICK && at <= lane + 1 + LANE_STICK) return lane
+  return Math.max(0, Math.floor(at))
+}
+
+/**
+ * The level a drop in a gap lands at: the lane, but never deeper than beside
+ * the row above. Under an open task's own row there is one answer whatever the
+ * lane, its first child. Going inside a childless or folded task is a drop onto
+ * its row, never into a gap.
+ *
+ * There is no floor at the row below the gap: a shallower drop lands after the
+ * ancestor at that level, as Shift-Tab does, so a row can outdent in place.
+ */
+export function depthAtGap(lane: number, aboveDepth: number | null, aboveOpen: boolean): number {
+  if (aboveDepth === null) return 0
+  return aboveOpen ? aboveDepth + 1 : Math.min(lane, aboveDepth)
 }
 
 /**

@@ -240,6 +240,72 @@ await drive('reorganize-drag', async (page, project) => {
   await expect((await indent(page, 'Child B')) > (await indent(page, 'Parent')), 'Child B is not inside Parent')
 })
 
+// Dragging past a list of childless tasks must not blink: the box stays, one
+// ring moves. A group folds while it's carried, and opens where it lands.
+await drive('reorganize-steady', async (page, project) => {
+  await makeProject(page, project)
+  await row(page, 'Child B').locator('.label-text').click()
+  await page.keyboard.press('End')
+  for (const name of ['Child C', 'Child D', 'Child E', 'After']) {
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(name)
+    if (name === 'After') await page.keyboard.press('Shift+Tab')
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  const grab = async (name) => {
+    const b = await row(page, name).locator('.bullet').boundingBox()
+    const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    return at
+  }
+  const mid = async (name, part = 0.5) => {
+    const b = await row(page, name).boundingBox()
+    return b.y + b.height * part
+  }
+  const texts = (sel) => page.locator(`${sel} .label-text`).allTextContents().then((t) => t.join(','))
+  const order = () => texts('.row')
+
+  const from = await grab('Child E')
+  await page.mouse.move(from.x, from.y - 8, { steps: 3 })
+  await page.mouse.move(from.x, await mid('Child D', 0.9), { steps: 3 })
+  await page.waitForTimeout(100)
+  const boxes = new Set()
+  for (let y = await mid('Child D', 0.9); y > (await mid('Child A', 0.1)); y -= 3) {
+    await page.mouse.move(from.x + (Math.round(y) % 3) - 1, y)
+    boxes.add(await texts('.row.lit'))
+    const rings = await page.locator('.row.drop-parent, .scope-title.drop-parent').count()
+    await expect(rings === 1, `${rings} tasks wear the ring at once`)
+  }
+  await expect(boxes.size === 1, `the box changed while passing childless tasks: ${[...boxes].join(' | ')}`)
+  await page.mouse.move(from.x, await mid('Child B'))
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: `${OUT}/reorganize-leaf.png` })
+  await expect((await texts('.row.drop-parent')) === 'Child B', `the ring is on ${await texts('.row.drop-parent')}`)
+  // The gap in Child A and B, one lane left: after all of Parent, line and all.
+  const lane = await row(page, 'Parent').locator('.bullet').boundingBox()
+  await page.mouse.move(lane.x - 4, await mid('Child A', 0.95))
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: `${OUT}/reorganize-lane.png` })
+  await expect((await texts('.row.drop-after')) === 'Child E', `the line is under ${await texts('.row.drop-after')}`)
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  await expect((await order()) === 'Parent,Child A,Child B,Child C,Child D,Child E,After', `after the outdent: ${await order()}`)
+  await expect((await indent(page, 'Child E')) === (await indent(page, 'Parent')), 'Child E is not beside Parent')
+
+  const parent = await grab('Parent')
+  await page.mouse.move(parent.x, parent.y + 8, { steps: 3 })
+  await page.waitForTimeout(400)
+  await expect((await order()) === 'Parent,Child E,After', `carrying Parent shows ${await order()}`)
+  await page.mouse.move(parent.x, await mid('After', 0.95), { steps: 6 })
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: `${OUT}/reorganize-group.png` })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  await expect((await order()) === 'Child E,After,Parent,Child A,Child B,Child C,Child D', `after moving Parent: ${await order()}`)
+})
+
 await drive('reorganize-keys', async (page, project) => {
   await makeProject(page, project)
   await row(page, 'Child B').locator('.label-text').click()
