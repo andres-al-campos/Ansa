@@ -45,6 +45,8 @@ struct OutlineView: View {
     /// One drag's worth of state and the geometry it reads. Grouped into a type
     /// because these pieces are meaningless apart and always changed together.
     @State private var drag = ReorderDrag()
+    /// The task folded because it's being carried. See `foldCarried`.
+    @State private var carriedFold: NodeId?
     /// The completion ripple — the wave of wiggles down a branch that just
     /// finished. See `RippleController`.
     @State private var ripple = RippleController()
@@ -1687,7 +1689,7 @@ struct OutlineView: View {
             for child in TreeOps.childrenOf(tree, parentId) {
                 out.append((child, depth))
                 // A task folds while it's carried, so there is less to drag past.
-                if !child.collapsed, child.id != drag.dragging { walk(child.id, depth + 1) }
+                if !child.collapsed, child.id != carriedFold { walk(child.id, depth + 1) }
             }
         }
         walk(scope, 0)
@@ -2437,12 +2439,23 @@ struct OutlineView: View {
         // `endDrag` emit a move op against an id the tree does not have.
         guard !isSentinel(id), touch.claimCarry() else { return }
         let depth = hitRows.first { $0.id == id }?.depth ?? 0
-        withAnimation(.easeOut(duration: 0.2)) { drag.begin(id, at: touch.finger, depth: depth) }
+        drag.begin(id, at: touch.finger, depth: depth)
+        foldCarried()
         liftHaptic.impactOccurred()
         // Warmed for the ticks that follow. The first `impactOccurred` on a
         // cold generator is the one that arrives late, and during a drag that
         // is the tick telling you the very first target you crossed.
         haptic.prepare()
+    }
+
+    /// Fold the task that's in the air, or open it again once nothing is.
+    ///
+    /// A turn after the lift or the release, so it's a change of its own: a List
+    /// whose rows change along with anything unanimated snaps to the new rows.
+    private func foldCarried() {
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.2)) { carriedFold = drag.dragging }
+        }
     }
 
     /// Re-run the hit-test for the finger's current position.
@@ -2487,9 +2500,10 @@ struct OutlineView: View {
         guard let dragging = drag.dragging, let target = drag.target,
               let op = TreeOps.dropOp(tree, dragging, target, scope: scope) else {
             // Put back: a group that folded for the drag opens again in place.
-            return withAnimation(.easeOut(duration: 0.2)) { drag.end() }
+            drag.end()
+            return foldCarried()
         }
-        defer { drag.end() }
+        defer { drag.end(); carriedFold = nil }
         // Landed. Distinct from the ticks along the way, so a release that
         // moved something feels different from one that let go over nothing.
         liftHaptic.impactOccurred(intensity: 0.7)
@@ -2505,7 +2519,7 @@ struct OutlineView: View {
     /// How each row looks during the drag, by id. Empty when nothing is carried.
     private func dragLooks(_ drop: TreeOps.DropLook?) -> [NodeId: DragLook] {
         guard let id = drag.dragging else { return [:] }
-        let left = drop?.depth.map { OutlineRow.guideX0 + CGFloat($0) * OutlineRow.indent - 14 }
+        let left = drop?.depth.flatMap { $0 > 0 ? OutlineRow.guideX($0 - 1) : nil }
         var looks: [NodeId: DragLook] = [:]
         for (i, row) in hitRows.enumerated() {
             var look = DragLook(lifted: row.id == id, back: drag.target?.mode == .return)
@@ -2563,8 +2577,7 @@ struct OutlineView: View {
                         .fill(Color.primary.opacity(guide.parent == lit ? 0.26 : 0.12))
                         .animation(.easeOut(duration: 0.15), value: guide.parent == lit)
                         .frame(width: 1.5, height: h)
-                        .offset(x: OutlineRow.guideX0
-                            + CGFloat(guide.depth) * OutlineRow.indent - 0.75)
+                        .offset(x: OutlineRow.guideX(guide.depth))
                 }
             }
             .frame(height: h, alignment: .topLeading)
@@ -3496,6 +3509,8 @@ struct OutlineRow: View {
     /// across, so it has to be part of this number or every line sits a rail's
     /// width left of the bullets it is supposed to run through.
     static let guideX0: CGFloat = railInset + 16
+    /// The left edge of the 1.5pt guide at `depth`.
+    static func guideX(_ depth: Int) -> CGFloat { guideX0 + CGFloat(depth) * indent - 0.75 }
 
     /// X of the bullet column's left edge — where the bars above and below the
     /// outline start, so the column reads as sitting on one vertical line.

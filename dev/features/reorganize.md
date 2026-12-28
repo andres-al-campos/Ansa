@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 19:41, at 1.0.1.
+Updated 2026-12-27 20:33, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -12,7 +12,8 @@ another branch, and reorder projects and pins.
 - In a gap, the space between two vertical lines is a level: slide left past a
   group's line to leave that group. The first gap inside an open task is always
   its first child, and only a drop on a childless task's row goes inside it
-- The group the task would join is boxed, from the new parent's bullet, and a
+- The group the task would join is boxed, out to the vertical line it hangs
+  from, and a
   blue line marks where it lands, past the whole group when it leaves one. Over
   a childless task the box stays on the group around it and only that row
   lights, so dragging down a list doesn't blink

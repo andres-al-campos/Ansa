@@ -11,7 +11,7 @@ struct DragLook: Equatable {
     struct Box: Equatable {
         let first: Bool
         let last: Bool
-        /// The box's left edge: just outside its parent's bullet.
+        /// The box's left edge: the guide its parent hangs from.
         let left: CGFloat
     }
     var box: Box?
@@ -31,11 +31,6 @@ struct DragGround: View {
     let look: DragLook
     let depth: Int
 
-    /// A row's own light runs from the guide it hangs from.
-    private var rowLeft: CGFloat {
-        depth == 0 ? 8 : OutlineRow.guideX0 + CGFloat(depth - 1) * OutlineRow.indent + 0.75
-    }
-
     var body: some View {
         ZStack {
             if let box = look.box {
@@ -51,13 +46,10 @@ struct DragGround: View {
                     .padding(.trailing, 5)
             }
             if let fill {
-                let left: CGFloat = depth == 0 ? 6 : 0
-                UnevenRoundedRectangle(
-                    topLeadingRadius: left, bottomLeadingRadius: left,
-                    bottomTrailingRadius: 6, topTrailingRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(fill)
                     .padding(.vertical, 2)
-                    .padding(.leading, rowLeft)
+                    .padding(.leading, depth == 0 ? 8 : OutlineRow.guideX(depth - 1))
                     .padding(.trailing, 8)
             }
         }
