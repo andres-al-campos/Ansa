@@ -1,6 +1,6 @@
 # Reorganize
 
-Updated 2026-12-27 21:43, at 1.0.1.
+Updated 2026-12-30 20:44, at 1.0.1.
 
 Move tasks around: reorder siblings, nest or un-nest them, move them to
 another branch, and reorder projects and pins.
@@ -24,7 +24,8 @@ another branch, and reorder projects and pins.
 - One gold ring, on the task it would go under, or a gold project title
 - The dragged task stays in place, greyed and folded; dropping it on its middle
   cancels
-- Holding over a folded task opens it
+- Holding over a folded task opens it. On iOS the box is one shape that grows
+  with the rows as they slide out
 - The carried card rides just right of the pointer or finger, clear of the
   line's dot. On iOS it rises above the finger near the right edge
 - Web keys: ⌥↑ / ⌥↓ reorder within siblings while editing; Tab / Shift+Tab

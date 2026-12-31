@@ -30,8 +30,8 @@ struct DragLook: Equatable {
     var back = false
 }
 
-/// The colour behind a row during a drag. Each row paints its own slice, so a
-/// group lights whole however much of it is scrolled away.
+/// The colour behind a row during a drag: a childless target's light, and the
+/// greyed old place. The box around the group is `DragBox`.
 struct DragGround: View {
     let look: DragLook
     let depth: Int
@@ -42,20 +42,6 @@ struct DragGround: View {
 
     private var lights: some View {
         ZStack {
-            if let box = look.box {
-                let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-                shape.fill(DropPalette.group)
-                    .overlay(shape.strokeBorder(DropPalette.groupEdge, lineWidth: 1))
-                    // Drawn taller than the row on the sides where the box goes
-                    // on, and cut to the row.
-                    .padding(.top, box.first ? 0 : -16)
-                    .padding(.bottom, box.last ? 0 : -16)
-                    .clipShape(Rectangle())
-                    .padding(.leading, box.guide.map(OutlineRow.guideX) ?? 5)
-                    .padding(.trailing, 5)
-                    .modifier(Light())
-                    .id(box.id)
-            }
             if look.isLeaf { row(DropPalette.leaf).modifier(Light()) }
             if look.lifted {
                 row(look.box != nil ? DropPalette.liftedLit
@@ -65,20 +51,6 @@ struct DragGround: View {
         .animation(DropPalette.light(look.box != nil), value: look)
     }
 
-    /// Fades in when it appears and out when it goes. The way in is done by hand:
-    /// a List draws an insertion into a row's background with no transition.
-    private struct Light: ViewModifier {
-        @State private var on = false
-
-        func body(content: Content) -> some View {
-            content
-                .opacity(on ? 1 : 0)
-                .onAppear { withAnimation(DropPalette.lightIn) { on = true } }
-                .transition(.asymmetric(
-                    insertion: .identity, removal: .opacity.animation(DropPalette.lightOut)))
-        }
-    }
-
     /// One row's own light, from the guide it hangs from.
     private func row(_ fill: Color) -> some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -86,6 +58,83 @@ struct DragGround: View {
             .padding(.vertical, 2)
             .padding(.leading, depth == 0 ? 8 : OutlineRow.guideX(depth - 1))
             .padding(.trailing, 8)
+    }
+}
+
+/// The box around the group the drop would join: one shape behind every row, so
+/// it grows as a held-over task opens and its outline is never in pieces.
+struct DragBox: View {
+    let drag: ReorderDrag
+    /// The boxed rows, top to bottom, and how the first one sees the box.
+    let rows: [NodeId]
+    let box: DragLook.Box?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let box, let edges {
+                DragBoxShape(
+                    top: edges.lowerBound, bottom: edges.upperBound,
+                    follows: rows.first.map { drag.frames[$0] != nil } ?? false, guide: box.guide)
+                    .modifier(Light())
+                    .id(box.id)
+            }
+        }
+        .animation(DropPalette.light(box != nil), value: box?.id)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Where the group starts and ends in the list. Only rows near the screen are
+    /// measured, so an end that's scrolled away runs past the list's own edge. A
+    /// row that has only just opened isn't measured yet either; the box waits for it.
+    private var edges: ClosedRange<CGFloat>? {
+        let seen = rows.compactMap { id in drag.frames[id].map { (id, $0) } }
+        guard let first = seen.first, let last = seen.last else { return nil }
+        let past: CGFloat = 200
+        let top = first.0 == rows.first ? first.1.minY : drag.bounds.minY - past
+        let atEdge = last.1.maxY + last.1.height > drag.bounds.maxY
+        let bottom = last.0 != rows.last && atEdge ? drag.bounds.maxY + past : last.1.maxY
+        return (top - drag.origin.y)...(max(top, bottom) - drag.origin.y)
+    }
+}
+
+/// Follows its rows: with them when they scroll, and at their pace when rows open
+/// or fold inside it.
+private struct DragBoxShape: View {
+    let top: CGFloat
+    let bottom: CGFloat
+    /// Its first row is on screen, so a new height means rows opened or folded.
+    /// Otherwise the list is scrolling under a top that's out of sight.
+    let follows: Bool
+    let guide: Int?
+    @State private var height: CGFloat?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        shape.fill(DropPalette.group)
+            .overlay(shape.strokeBorder(DropPalette.groupEdge, lineWidth: 1))
+            .frame(height: height ?? bottom - top)
+            .padding(.leading, guide.map(OutlineRow.guideX) ?? 5)
+            .padding(.trailing, 5)
+            .offset(y: top)
+            .onAppear { height = bottom - top }
+            .onChange(of: bottom - top) { _, new in
+                withAnimation(follows ? OutlineRow.foldMotion : nil) { height = new }
+            }
+    }
+}
+
+/// Fades in when it appears and out when it goes. The way in is done by hand:
+/// a List draws an insertion into a row's background with no transition.
+private struct Light: ViewModifier {
+    @State private var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(on ? 1 : 0)
+            .onAppear { withAnimation(DropPalette.lightIn) { on = true } }
+            .transition(.asymmetric(
+                insertion: .identity, removal: .opacity.animation(DropPalette.lightOut)))
     }
 }
 

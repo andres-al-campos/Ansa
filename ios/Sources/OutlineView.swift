@@ -1175,7 +1175,22 @@ struct OutlineView: View {
             guard interactive, let id = heldFold else { return }
             try? await Task.sleep(for: .milliseconds(650))
             guard !Task.isCancelled, heldFold == id else { return }
-            withAnimation(.easeOut(duration: 0.2)) { apply(.toggleCollapsed(id: id)) }
+            withAnimation(OutlineRow.foldMotion) { apply(.toggleCollapsed(id: id)) }
+        }
+        // Behind the rows, so the box tints the page and not the text on it. The
+        // list's own ground would cover it, so the same colour goes under both.
+        .scrollContentBackground(.hidden)
+        .background {
+            ZStack(alignment: .topLeading) {
+                Color(.systemBackground)
+                if interactive, drag.isActive {
+                    DragBox(
+                        drag: drag, rows: drop.map { hitRows[$0.rows].map(\.id) } ?? [],
+                        box: drop.flatMap { looks[hitRows[$0.rows.lowerBound].id]?.box })
+                        .transition(.identity)
+                }
+            }
+            .clipped()
         }
         // The indicator is drawn in the list's space while every frame is
         // measured globally, so the overlay records its own origin to convert
@@ -1828,7 +1843,7 @@ struct OutlineView: View {
         // Where the row sits in the viewport right now, as a fraction of it.
         // Captured before the op, because applying it is what moves everything.
         let anchor = viewportFraction(of: id)
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(OutlineRow.foldMotion) {
             apply(.toggleCollapsed(id: id))
         }
         guard let anchor else { return }
@@ -2455,7 +2470,7 @@ struct OutlineView: View {
     /// whose rows change along with anything unanimated snaps to the new rows.
     private func foldCarried() {
         DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.2)) { carriedFold = drag.dragging }
+            withAnimation(OutlineRow.foldMotion) { carriedFold = drag.dragging }
         }
     }
 
@@ -3517,6 +3532,10 @@ struct OutlineRow: View {
     /// units the row draws them in, and a second copy of these numbers is how
     /// the indicator ends up pointing at a different level than the drop.
     static let indent: CGFloat = 20
+
+    /// How rows open and fold. The drop box resizes with it, so its outline stays
+    /// on the rows as they move.
+    static let foldMotion = Animation.easeOut(duration: 0.2)
 
     /// X of depth 0 — the centre of the bullet column, which is where a depth
     /// guide runs.
