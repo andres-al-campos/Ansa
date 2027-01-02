@@ -8,7 +8,7 @@
     "mcp": "tsx mcp/src/index.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b && tsc --noEmit -p worker",
+    "typecheck": "tsc -b && tsc --noEmit -p worker && tsc --noEmit -p mcp",
     "test": "vitest run",
     "test:watch": "vitest",
     "drive": "node scripts/drive.mjs"

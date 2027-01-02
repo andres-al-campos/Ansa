@@ -1,10 +1,10 @@
 /**
- * The MCP server talks to the Ansa API through one `api()` helper, and every
- * tool inherits whatever that helper decides about headers. One of those
+ * The command and the MCP server talk to the Ansa API through one `api()`
+ * helper, and every
+ * action inherits whatever that helper decides about headers. One of those
  * decisions is load-bearing in a way that isn't visible from the call sites.
  *
- * `api()` isn't exported — it's an internal of a stdio server whose tools are
- * thin wrappers over it — so this reads the source as text, the same approach
+ * `api()` isn't exported — it's an internal of client.ts — so this reads the source as text, the same approach
  * Outliner.geometry.test.ts takes for the CSS/TSX constants it can't execute.
  */
 
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 
-const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'index.ts'), 'utf8')
+const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'client.ts'), 'utf8')
 
 test('content-type is only sent when there is a body', () => {
   // `content-type: application/json` on a bodyless request declares a payload
@@ -42,7 +42,7 @@ test('the stub header is not sent alongside a real token', () => {
   expect(source).toMatch(/TOKEN \?[\s\S]{0,120}: \{ 'x-ansa-user': USER \}/)
 })
 
-test('only view_tree echoes the whole outline', () => {
+test('only viewTree echoes the whole outline', () => {
   // The server returns the entire tree on every write — right for the browser,
   // which replaces its state wholesale from the WebSocket. For a model it means every
   // call spends context re-printing nodes that did not change: measured against
@@ -54,16 +54,16 @@ test('only view_tree echoes the whole outline', () => {
   expect(unscoped).toHaveLength(1)
 
   // And that one is inside view_tree, not somewhere it leaked back into.
-  const viewTree = source.slice(source.indexOf("'view_tree'"))
-  expect(viewTree.slice(0, viewTree.indexOf('\n)'))).toMatch(/renderOutline\(\s*\w+\s*\)/)
+  const viewTree = source.slice(source.indexOf('function viewTree('))
+  expect(viewTree.slice(0, viewTree.indexOf('\n}'))).toMatch(/renderOutline\(\s*\w+\s*\)/)
 })
 
 test('set_done echoes the project, so the completion rollup stays visible', () => {
   // Checking the last child auto-completes its parent, and that parent's parent.
   // Scoping the echo to the checked node would show `[x] c2` and silently hide
   // every ancestor that flipped — the behaviour the tool description promises.
-  const handler = source.slice(source.indexOf("'set_done'"))
-  const body = handler.slice(0, handler.indexOf('\n)'))
+  const handler = source.slice(source.indexOf('function setDone('))
+  const body = handler.slice(0, handler.indexOf('\n}'))
   expect(body).toMatch(/changed\(tree, projectOf\(tree, id\)\)/)
 })
 
@@ -71,8 +71,8 @@ test('remove_task reads the parent before the node is gone', () => {
   // After the DELETE there is nothing left to locate the node by, so the echo
   // has to be scoped by a parent captured beforehand. Reading it afterwards
   // yields undefined and the tool falls back to printing the whole tree.
-  const handler = source.slice(source.indexOf("'remove_task'"))
-  const body = handler.slice(0, handler.indexOf('\n)'))
+  const handler = source.slice(source.indexOf('function removeTask('))
+  const body = handler.slice(0, handler.indexOf('\n}'))
   const lookup = body.indexOf('byId(before, id)')
   const del = body.indexOf("method: 'DELETE'")
   expect(lookup).toBeGreaterThan(-1)
@@ -84,8 +84,8 @@ test('move_task reports what happened rather than assuming success', () => {
   // model: the unchanged tree comes back with no error. Reporting "Moved" on
   // the strength of the call returning tells the caller a move happened when
   // the tree is untouched.
-  const handler = source.slice(source.indexOf("'move_task'"))
-  const body = handler.slice(0, handler.indexOf('\n)'))
+  const handler = source.slice(source.indexOf('function moveTask('))
+  const body = handler.slice(0, handler.indexOf('\n}'))
 
   // The outcome has to be read back off the returned tree.
   expect(body).toMatch(/childrenOf\(tree, parentId\)[\s\S]{0,60}n\.id === id/)
