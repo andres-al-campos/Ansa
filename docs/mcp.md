@@ -1,5 +1,13 @@
 # Connecting Claude
 
+An agent that can run commands, such as Claude Code, needs only the `ansa`
+command. `./build.sh` links it into `~/.local/bin`; `ansa help` lists what it
+does. It reaches the same tree with the same `ANSA_API` and token as the MCP
+server below, so the setup under "Giving it access to your real tree" covers
+both.
+
+## The MCP server, for apps that can't run commands
+
 Point an MCP client at it with a stdio command:
 
 ```json

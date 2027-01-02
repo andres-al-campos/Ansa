@@ -6,7 +6,7 @@ right now, do it, and zoom back out, so the list never feels like it only keeps
 growing.
 
 A Workflowy-style outliner: a Mac app (a React app in Electron), an iOS app,
-a Cloudflare Worker and an MCP server over one tree. The Mac and iOS apps are
+a Cloudflare Worker, and an `ansa` command and MCP server (`mcp/`) over one tree. The Mac and iOS apps are
 what gets released; the web build is how the drives test the React app. `./build.sh` is the entry point; `ios/` has
 its own `AGENTS.md`.
 

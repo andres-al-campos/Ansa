@@ -582,6 +582,10 @@ desktop_dist() {
   package_desktop
   local built="$DESKTOP_BUILT"
 
+  # The `ansa` command, run from this checkout.
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$PWD/mcp/ansa" "$HOME/.local/bin/ansa"
+
   local dest
   dest="$(dirname "$DESKTOP_APP")"
   mkdir -p "$dest"

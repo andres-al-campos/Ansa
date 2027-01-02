@@ -23,7 +23,7 @@ locally alike — `wrangler dev` runs the same code.
   Durable Object per account holding that account's tree in its own SQLite.
   Clerk verifies the token, and the verified user id picks the object — so the
   identity that addresses your data comes from Clerk, not from a request field.
-- **`mcp/`** — an MCP server that lets another Claude do everything a human can:
+- **`mcp/`** — the `ansa` command and an MCP server that lets another Claude do everything a human can:
   view the outline and add / rename / check / move / fold / delete tasks — and
   build a whole nested tree in one call. It is just another client of the same
   REST API, so a Claude and a person editing at once share one state and can't

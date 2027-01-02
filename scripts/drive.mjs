@@ -6,6 +6,7 @@
 //   npm run drive                 every drive
 //   npm run drive -- trash sync   just these
 //   npm run drive -- --clean      remove projects left by an interrupted run
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -447,6 +448,9 @@ await drive('mcp', async (page, project) => {
   } finally {
     await client.close()
   }
+  // The `ansa` command, through the script a shell runs.
+  execFileSync(`${ROOT}mcp/ansa`, ['rename', id, 'Child A via command'], { env: { ...process.env, ANSA_API: API } })
+  await until(async () => (await row(page, 'Child A via command').count()) === 1, "the browser did not show the ansa command's rename", 8000)
 })
 
 // axe-core's WCAG 2.2 A/AA rules on Home and a project, in both themes, and the

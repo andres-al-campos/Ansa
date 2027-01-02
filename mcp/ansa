@@ -1,0 +1,4 @@
+#!/bin/sh
+# The `ansa` command. ./build.sh links it into ~/.local/bin, so follow the link.
+here=$(cd "$(dirname "$(readlink "$0" || echo "$0")")" && pwd)
+exec "$here/../node_modules/.bin/tsx" "$here/src/cli.ts" "$@"
